@@ -2,10 +2,35 @@
 
 | Report | Tested | Result |
 |---|---|---|
+| [31 December 2026, two faults](#two-faults-found-by-driving-in-the-simulator-31-december-2026) | Green lights and people in turns, in the simulator | Fixed. The affected tests pass. |
 | [31 December 2026, second part](#virtual-objects-for-the-real-car-31-december-2026) | `drive --ar`, on recordings and in the simulator. **Not with the real car.** | All tests pass. The place is right in all three races. |
 | [31 December 2026](#virtual-objects-31-december-2026) | The mode `ar` in the simulator, on the same Windows PC | All tests pass. The car obeys what appears 12 cm or more before its front. |
 | [30 December 2026](#final-report-30-december-2026) | The final version, on a Windows PC | All 1196 tests pass, with one known limit on board 1 |
 | [29 December 2026](#first-report-29-december-2026) | Commit `297657e`, on a cloud computer | 67 of 78 test cases passed. The defects were fixed after it. |
+
+# Two faults found by driving in the simulator, 31 December 2026
+
+The user found both in his own runs of the mode `ar`.
+
+**1. The car passed green lights before they changed.** A light changes only after the car has seen it, and behind a bend
+the car sees it only 10 to 13 cm before the stop line. The map now shows a warning triangle where this can happen.
+Compared with drives at 23 places on two boards: at all 11 places without a triangle the light changed in time. At 8 of
+the 12 places with one the car passed it too early (TC-AR-023).
+
+**2. The car stood for 5 seconds after everybody had crossed.** It stood at an angle in a turn, and somebody had arrived
+at the side that was outside the picture. The car waited a fixed time for him. While this was examined, **a worse fault
+appeared: in some turns the car drove off while somebody was still on the road.** Three things caused it:
+
+| Cause | Fixed by |
+|---|---|
+| Of somebody at the side of the picture only a part is visible, and that gave a wrong place | Such a person keeps his last place, and counts as still there |
+| Behind a bend the car does not see the line, and took people for those of another lane | People belong to the stripes that are close to them |
+| A fixed waiting time | The time for the way out of the road and for the next one into the picture |
+
+The tests had people only on a straight. Now they are also in turns (TC-AR-024). With the final code 62 drives were
+made at 31 difficult places on all six boards: the car never moved while somebody was there. After the last one it drove
+on within 3.5 seconds, except at two places in very sharp turns, where it sees almost nothing of the crosswalk and
+waited up to 11 seconds.
 
 # Virtual objects for the real car, 31 December 2026
 
