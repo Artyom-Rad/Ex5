@@ -296,6 +296,9 @@ happened to the objects. Its distance is from the front of the car to the stop l
 - In sharp turns the car cannot see where the lane goes. It then stops up to about 8 cm before the line or 2 cm
   behind it, and some lights are visible only when it is too late.
 
+- In a turn the car stands at an angle, and one side of a crosswalk can be outside the picture. Then it waits up to
+  about 3 seconds longer than needed, because somebody could still be there. At a few places in very sharp turns
+  it sees almost nothing of the crosswalk and waits up to 13 seconds.
 
 ### With the real car
 

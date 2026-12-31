@@ -22,6 +22,7 @@ from object_detection import LightColor, ObjectKind, SeenObject
 STRICTEST_FIRST = (LightColor.RED, LightColor.OFF, LightColor.RED_YELLOW, LightColor.YELLOW,
                    LightColor.GREEN)
 HEIGHTS = {ObjectKind.LIGHT: config.LIGHT_HEIGHT, ObjectKind.PERSON: config.PERSON_HEIGHT}
+WIDTHS = {ObjectKind.LIGHT: config.LIGHT_HEAD_WIDTH, ObjectKind.PERSON: config.PERSON_WIDTH}
 
 
 @dataclass(eq=False)
@@ -35,6 +36,8 @@ class KnownObject:
     frames: int = 1  # in a row in which it was seen, up to the number that is needed
     missing: int = 0  # frames in a row in which it should have been visible
     is_visible: bool = True  # in the newest frame
+    is_leaving: bool = False  # the side of the picture cut him when he was last seen
+    is_ours: bool = False  # a crosswalk that lay on our lane in the newest frame
     heading: Optional[float] = None  # of the lane at a light, in the same coordinates
     color: Optional[LightColor] = None  # the newest one that lasted some frames
     new_color: Optional[LightColor] = None
@@ -153,12 +156,10 @@ class LightAhead:
 
 @dataclass(frozen=True)
 class CrosswalkAhead:
-    """A crosswalk of our lane, in cm along the line and to its right."""
+    """A crosswalk of our lane."""
 
-    start: float
-    end: float
-    left: float
-    right: float
+    start: float  # in cm along the line
+    area: np.ndarray  # points on its stripes, as (forward, right) from the car
     track: KnownObject
 
 
@@ -169,6 +170,11 @@ class PersonAhead:
     distance: float
     crosswalk_start: float
     track: KnownObject
+    # If he is outside the picture, in seconds: the way to the edge of the road, if he is about to
+    # leave it, and the way into the picture, if he is about to cross. Infinite if his whole way
+    # is outside.
+    leaves_after: float
+    appears_after: float
 
 
 def _way_to(middle: np.ndarray, heading: float) -> Optional[float]:
@@ -232,6 +238,16 @@ def _wrapped(angle: float) -> float:
     return (angle + math.pi) % (2 * math.pi) - math.pi
 
 
+def _time_to_clear(people: list) -> float:
+    """How long nobody has to be seen until people outside the picture must have crossed."""
+    appears_after = max(person.appears_after for person in people)
+    if appears_after == math.inf:
+        return config.PERSON_APPEAR_TIME + config.PERSON_BLIND_TIME * min(
+            len(people), config.PEOPLE_MAX)
+    return (config.PERSON_APPEAR_TIME + max(person.leaves_after for person in people)
+            + appears_after)
+
+
 class TrafficRules:
     def __init__(self, camera_model: CameraModel = CameraModel()):
         self.decisions = []  # made in the newest frame
@@ -240,6 +256,7 @@ class TrafficRules:
         self._tracks = []
         self._light = None  # the LightPlan of the next light
         self._person_seen_at = -math.inf
+        self._waits_for_people = False
 
     @property
     def knows_objects(self) -> bool:
@@ -266,7 +283,9 @@ class TrafficRules:
             if track.seen_at == captured_at:
                 continue
             track.is_visible = False
-            if not track.counts or self._should_be_visible(track, seen_from, hiding):
+            # Somebody who walked out of the picture at the side is not where he was last measured.
+            if not track.counts or (not track.is_leaving and self._should_be_visible(
+                    track, seen_from, hiding)):
                 track.missing += 1
         # A pair is one object. If one light is gone, the other one is too, also if it stood
         # outside the picture.
@@ -333,12 +352,15 @@ class TrafficRules:
                captured_at: float) -> None:
         track.seen_at, track.is_visible, track.missing = captured_at, True, 0
         track.frames = min(track.frames + 1, config.OBJECT_FRAMES_MIN)
+        track.is_leaving = thing.is_cut
         track.note_color(thing.color, captured_at)
         track.note_heading(thing.heading, seen_from.heading)
         # Close to the car the near stripes are already below the picture. Then the crosswalk
-        # stays where it was seen before.
-        if (thing.kind is not ObjectKind.CROSSWALK
-                or thing.area[:, 0].min() > config.CROSSWALK_NEAREST):
+        # stays where it was seen before, and so does a person who is cut by the picture.
+        is_measured = not thing.is_cut and (
+            thing.kind is not ObjectKind.CROSSWALK
+            or thing.area[:, 0].min() > config.CROSSWALK_NEAREST)
+        if is_measured:
             track.place = seen_from.to_board([thing.position])[0]
             track.area = seen_from.to_board(thing.area)
 
@@ -346,17 +368,32 @@ class TrafficRules:
         """False if an object is outside the picture, or behind another one."""
         expected = seen_from.to_car([track.place])[0]
         if track.kind is ObjectKind.CROSSWALK:
-            points = np.column_stack([seen_from.to_car(track.area), np.zeros(len(track.area))])
+            is_inside = self._are_in_picture(np.column_stack(
+                [seen_from.to_car(track.area), np.zeros(len(track.area))]))
         else:
-            points = np.array([(*expected, 0.0), (*expected, HEIGHTS[track.kind])])
+            is_inside = self._is_in_picture(expected, track.kind)
+        return is_inside and not any(self._hides(thing, expected) for thing in seen)
+
+    def _is_in_picture(self, foot: np.ndarray, kind: ObjectKind) -> bool:
+        """True if the camera sees a whole light or person."""
+        half = WIDTHS[kind] / 2
+        return self._are_in_picture(np.array([
+            (foot[0], foot[1] + side, up) for side in (-half, half)
+            for up in (0.0, HEIGHTS[kind])]))
+
+    def _shows_body(self, foot: np.ndarray) -> bool:
+        """True if the camera sees the middle of a person. Close to the car his feet are hidden."""
+        half = config.PERSON_WIDTH / 2
+        return self._are_in_picture(np.array([
+            (foot[0], foot[1] + side, config.PERSON_HEIGHT / 2) for side in (-half, half)]))
+
+    def _are_in_picture(self, points: np.ndarray) -> bool:
+        """True if all these (forward, right, up) points are inside the picture."""
         size = np.array([config.FRAME_WIDTH, config.FRAME_HEIGHT])
         pixels = self._camera_model.pixels_of_points(points, *size)
         margin = config.OBJECT_PICTURE_MARGIN
-        is_inside = ((points[:, 0] > self._camera_model.forward)
-                     & (pixels >= margin).all(axis=1) & (pixels < size - margin).all(axis=1))
-        if not is_inside.all():
-            return False
-        return not any(self._hides(thing, expected) for thing in seen)
+        return bool((points[:, 0] > self._camera_model.forward).all()
+                    and (pixels >= margin).all() and (pixels < size - margin).all())
 
     def _hides(self, thing: SeenObject, expected: np.ndarray) -> bool:
         """True if a seen object stands between the car and a place."""
@@ -477,12 +514,16 @@ class TrafficRules:
         found = []
         for track in self._tracks:
             if track.kind is ObjectKind.CROSSWALK and track.counts:
-                along, aside = path.position_of(drive_from.to_car(track.area))
+                area = drive_from.to_car(track.area)
+                along, aside = path.position_of(area)
                 is_ours = np.abs(aside) < config.TRAFFIC_ROAD_HALF
-                if is_ours.any():
-                    found.append(CrosswalkAhead(
-                        float(along[is_ours].min()), float(along[is_ours].max()),
-                        float(aside.min()), float(aside.max()), track))
+                # In a turn the line can get out of sight while the car waits. The crosswalk in
+                # front of it is still the same one then.
+                if not is_ours.any() and self._waits_for_people and track.is_ours:
+                    is_ours[:] = True
+                track.is_ours = bool(is_ours.any())
+                if track.is_ours:
+                    found.append(CrosswalkAhead(float(along[is_ours].min()), area, track))
         return found
 
     def _people(self, path: LanePath, drive_from: CarState, crosswalks: list) -> list:
@@ -491,17 +532,32 @@ class TrafficRules:
         for track in self._tracks:
             if track.kind is not ObjectKind.PERSON or not track.counts:
                 continue
-            along, aside = path.position_of(drive_from.to_car([track.place]))
+            foot = drive_from.to_car([track.place])[0]
+            along, aside = path.position_of(foot)
             distance, beside = float(along[0]), float(aside[0])
-            margin, reach = config.PERSON_WIDTH, config.TRAFFIC_WAITING_REACH
-            start = next((place.start for place in crosswalks
-                          if place.start - margin <= distance <= place.end + margin
-                          and place.left - reach <= beside <= place.right + reach), None)
-            if start is None and abs(beside) <= config.TRAFFIC_ROAD_HALF:
+            # Measured from the stripes and not along the line, which the car may not see.
+            own = next((place for place in crosswalks if np.linalg.norm(
+                place.area - foot, axis=1).min() <= config.TRAFFIC_WAITING_REACH), None)
+            if own is not None:
+                start, middle = own.start, own.area.mean(axis=0)
+            elif abs(beside) <= config.TRAFFIC_ROAD_HALF:
                 start = distance - config.CROSSWALK_DEPTH / 2  # he hides the stripes
-            if start is not None:
-                found.append(PersonAhead(distance, start, track))
+                middle = foot - beside * _to_right(path.direction_at(distance))
+            else:
+                continue
+            # Without a known line there, nobody knows how much of the road he has behind him.
+            walked = abs(beside) if distance <= path.length else 0.0
+            leaves_after = max(0.0, config.PERSON_ROAD_HALF - walked) / config.EXPECTED_PERSON_SPEED
+            found.append(PersonAhead(distance, start, track, leaves_after,
+                                     self._time_to_appear(foot, middle)))
         return found
+
+    def _time_to_appear(self, foot: np.ndarray, middle: np.ndarray) -> float:
+        """When the camera of a standing car sees somebody who crosses the road from this side."""
+        for share in np.linspace(0.0, 2.0, 40):  # 1 is the middle, and 2 is the other side
+            if self._shows_body(foot + share * (middle - foot)):
+                return float(share) * math.dist(foot, middle) / config.EXPECTED_PERSON_SPEED
+        return math.inf
 
     def _stops_for_people(self, people: list, front: float, braking: float,
                           captured_at: float) -> bool:
@@ -509,14 +565,19 @@ class TrafficRules:
         if any(person.track.is_visible for person in people):
             self._person_seen_at = captured_at
         elif (people and braking < config.TRAFFIC_STOP_ERROR
-              and captured_at - self._person_seen_at > config.PERSON_UNSEEN_TIME):
-            # The car stands so close that people beside it are outside the picture. Everybody
-            # who walks is visible in the middle, so by now they have all crossed.
+              and captured_at - self._person_seen_at > _time_to_clear(people)):
+            # The car stands close or at an angle, and one side of the crosswalk is outside the
+            # picture. By now the last one there has left the road. The next one walks as soon as
+            # the one before has arrived, so he would be visible. So they have all crossed.
             gone = [person.track for person in people]
             self._tracks = [track for track in self._tracks if track not in gone]
-            return False
+            people = []
         # Whoever is beside the car or behind it is not in its way.
         starts = [person.crosswalk_start for person in people
                   if person.distance + config.PERSON_WIDTH >= front]
-        return (min(starts, default=math.inf) - config.CROSSWALK_STOP_DISTANCE - front
-                <= braking + config.TRAFFIC_STOP_RESERVE)
+        to_line = min(starts, default=math.inf) - config.CROSSWALK_STOP_DISTANCE - front
+        # A car that has stopped for people does not move before the last one is gone, also not to
+        # get closer to the line.
+        self._waits_for_people = bool(starts) and (
+            self._waits_for_people or to_line <= braking + config.TRAFFIC_STOP_RESERVE)
+        return self._waits_for_people

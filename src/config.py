@@ -425,8 +425,15 @@ TRAFFIC_HEADING_GAIN = 0.3  # how much a new frame changes the measured directio
 TRAFFIC_WAITING_REACH = 4.5  # whoever waits for a crosswalk is this close to its stripes, in cm
 TRAFFIC_LINE_SMOOTHING = 7  # points, because dashes are drawn at odd angles
 SUSPECTED_FAULT_TIME = 10.0  # in front of a light that does not change
-PERSON_UNSEEN_TIME = 5.0    # longer than anyone needs to cross. Only for people beside a car that
-                            # stopped so late that they are outside its picture.
+# People outside the picture are forgotten after the time for the way of the last one out of the
+# road, for the way of the next one into the picture, and so much more for the delays.
+PERSON_APPEAR_TIME = 1.0
+# In a sharp turn the whole way across can be outside the picture. Then the car waits so long for
+# each of them, because they may walk one by one.
+PERSON_BLIND_TIME = 3.0
+EXPECTED_PERSON_SPEED = 6.0  # what the car expects of people, in cm per second
+PEOPLE_MAX = 4              # at one crosswalk. Sometimes one person is remembered twice.
+PERSON_ROAD_HALF = 12.5     # the widest way from the dashed line to where people wait, in cm
 VISION_TIME = 0.02          # for one frame, used to show where the car can no longer stop
 # The same for the real car, for which the place has to be found too. Measured with the video of a
 # race on an old laptop, where vision takes about 0.07 s, and so every second frame is skipped.

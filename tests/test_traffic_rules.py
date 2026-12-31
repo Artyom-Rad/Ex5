@@ -283,13 +283,64 @@ def test_unchanged_light_is_reported_once():
     assert not road.look(road.light(CLOSE, GREEN), 3)
 
 
-def test_people_beside_the_picture_are_forgotten_after_the_longest_crossing():
+def seconds_until_it_drives(road, things=()):
+    """How long the car stays after nobody is visible any more, up to 20 seconds."""
+    for number in range(600):
+        if not road.look(list(things)):
+            return number * FRAME
+    return 20.0
+
+
+def test_hidden_people_are_waited_for_as_long_as_they_need():
+    """Beside a car that stopped too late, they are outside the picture."""
     road = Road()
-    beside = road.crosswalk(-6.0, (-7.5, 7.5))
-    assert road.look(beside, 3)
+    assert road.look(road.crosswalk(-6.0, (-7.5, 7.5)), 3)
     road.speed = 0.0
-    assert road.look([], round((config.PERSON_UNSEEN_TIME - 0.2) / FRAME))
-    assert not road.look([], round(0.4 / FRAME))
+    # At least the time to leave the road, and then for the next one to walk into the picture.
+    assert 1.5 < seconds_until_it_drives(road) < 5.0
+
+
+def test_person_who_leaves_at_the_side_of_the_picture_is_still_there():
+    """Only a part of him is visible, so the measured place is wrong, and then he is gone."""
+    road = Road(speed=0.0)
+    crosswalk = road.crosswalk(1.0)
+    assert road.look(crosswalk + [(ObjectKind.PERSON, 9.0, 3.0, None)], 3)
+    car = CarState(road.front - CAR_FRONT, 0.0, 0.0, 0.0)
+    seen = [road._seen(car, *thing) for thing in crosswalk]
+    cut = SeenObject(ObjectKind.PERSON, np.array([16.0, 6.0]), is_cut=True)
+    line = np.column_stack([np.arange(0.0, 40.0), np.zeros(40)])
+    for _frame in range(5):
+        road.rules.note((*seen, cut), car, road.now)
+        assert road.rules.must_stop(line, car, car, road.now)
+        road.now += FRAME
+    person = next(track for track in road.rules._tracks if track.kind is ObjectKind.PERSON)
+    assert car.to_car([person.place])[0] == pytest.approx([9.0 + CAR_FRONT, 3.0])
+    # He needs more than a second for the rest of the road, and must not be forgotten before.
+    assert seconds_until_it_drives(road, crosswalk) > 1.5
+
+
+def test_car_does_not_get_closer_while_somebody_is_there():
+    road = Road()
+    assert road.look(road.crosswalk(CLOSE, (3.0,)), 3)
+    road.front, road.speed = CLOSE - 12.0, 0.0  # it seems to stand far before the line now
+    assert road.look(road.crosswalk(CLOSE, (3.0,)), 10)
+
+
+def test_person_belongs_to_the_stripes_that_are_close_to_him():
+    """In a turn the car may not see the line, and then "beside the line" says nothing."""
+    rules, car = TrafficRules(), CarState(0.0, 0.0, 0.0, 0.0)
+    ahead, right = np.meshgrid(np.arange(9.0, 13.1, 0.5), np.arange(5.0, 12.1, 0.5))
+    area = np.column_stack([ahead.ravel(), right.ravel()])
+    seen = (SeenObject(ObjectKind.CROSSWALK, area.mean(axis=0), area=area),
+            SeenObject(ObjectKind.PERSON, np.array([16.0, 8.0])))
+    known = np.column_stack([np.arange(0.0, 20.0), np.linspace(0.0, 9.0, 20)])
+    for frame in range(3):
+        rules.note(seen, car, frame * FRAME)
+        stops = rules.must_stop(known, car, car, frame * FRAME)
+    assert stops
+    for frame in range(3, 10):  # the line gets out of sight
+        rules.note(seen, car, frame * FRAME)
+        assert rules.must_stop(None, car, car, frame * FRAME)
 
 
 # --- Places ---------------------------------------------------------------------

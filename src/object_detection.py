@@ -57,6 +57,7 @@ class SeenObject:
     # Driving direction of the lane of a light, in radians from the direction of the car. None if
     # the upper edge of the picture cuts the light.
     heading: Optional[float] = None
+    is_cut: bool = False  # the side of the picture cuts a person, so the position is wrong
     area: np.ndarray = field(default_factory=lambda: np.empty((0, 2)))  # points of a crosswalk
 
 
@@ -108,9 +109,12 @@ class ObjectDetector:
                 cv2.inRange(hsv, *config.PERSON_RANGE), config.PERSON_DISTANCE_MAX):
             # People who cover each other are one wide shape, so only the height is checked.
             # The feet of a person right in front of the car are below the picture.
-            is_cut = box[1] + box[3] >= config.FRAME_HEIGHT
-            if is_cut or self._fits(box, foot, config.PERSON_HEIGHT):
-                found.append(SeenObject(ObjectKind.PERSON, foot))
+            is_close = box[1] + box[3] >= config.FRAME_HEIGHT
+            # Of somebody at the side of the picture only a part is visible, so his size and his
+            # feet cannot be measured. But he is still there.
+            is_cut = box[0] == 0 or box[0] + box[2] >= config.FRAME_WIDTH
+            if is_close or is_cut or self._fits(box, foot, config.PERSON_HEIGHT):
+                found.append(SeenObject(ObjectKind.PERSON, foot, is_cut=is_cut))
         stripes = cv2.inRange(hsv, *config.STRIPE_RANGE)
         if stripes.any():
             found += [SeenObject(ObjectKind.CROSSWALK, area.mean(axis=0), area=area)

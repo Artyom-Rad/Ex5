@@ -25,7 +25,7 @@ the results are in [test-report.md](test-report.md).
 | 9. Video replay | TC-VID-001 to TC-VID-006 |
 | 10. Seeing virtual objects | TC-SEE-001 to TC-SEE-012 |
 | 11. Map window | TC-MAP-001 to TC-MAP-012 |
-| 12. Virtual world and driving | TC-AR-001 to TC-AR-023 |
+| 12. Virtual world and driving | TC-AR-001 to TC-AR-024 |
 | 13. Place of the real car | TC-LOC-001 to TC-LOC-008 |
 
 ## 1. Unit and sanity
@@ -2012,6 +2012,21 @@ the results are in [test-report.md](test-report.md).
   2. Drive toward it from 90 cm away.
 - **Expected Result**: The light turns red before the car has passed it.
 - **Automation Status**: Automated, `tests/test_ar_drive.py::test_green_light_without_a_warning_changes_in_time` (markers: integration)
+
+### TC-AR-024: In a turn, where a side of the road is hidden, the car waits, but not too long
+
+- **Test ID**: TC-AR-024
+- **Title**: In a turn, where a side of the road is hidden, the car waits, but not too long
+- **Category**: 12. Virtual world and driving
+- **Priority**: Critical
+- **Objective**: Check people who walk out of the picture at its side.
+- **Preconditions**: Closed loop with a controlled clock. The car stands at an angle to the crosswalk.
+- **Inputs/Parameters**: Three people one by one, at two places in turns of `white` and one of board 5
+- **Step-by-Step Procedure**:
+  1. Drive toward the crosswalk.
+  2. Follow the speed of the car until the crosswalk is gone.
+- **Expected Result**: The car stands as long as somebody is there, and drives on less than 3.5 s after the last one.
+- **Automation Status**: Automated, `tests/test_ar_drive.py::test_people_in_a_turn` (markers: integration)
 
 ## 13. Place of the real car
 

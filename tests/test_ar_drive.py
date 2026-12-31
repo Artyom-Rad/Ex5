@@ -203,6 +203,20 @@ def test_car_never_starts_while_somebody_is_there(left, right, together, monkeyp
     assert_waits_for_people(loop)
 
 
+@pytest.mark.integration
+@pytest.mark.parametrize("board, distance", [("white", 130), ("white", 290), ("5", 264)])
+def test_people_in_a_turn(board, distance):
+    """TC-AR-024: In a turn, where a side of the road is hidden, the car waits, but not too long"""
+    loop = ArLoop(board, distance - 55.0, reuses_pictures=True)
+    assert loop.world.place(new_crosswalk(2, 1, False), distance).is_allowed
+    assert_waits_for_people(loop, 18)
+    last_seen = max(step.moment for step in loop.steps if any(
+        thing.kind is ObjectKind.CROSSWALK and thing.people for thing in step.objects))
+    started = next(step.moment for step in loop.steps
+                   if step.moment > last_seen and step.speed > STANDING)
+    assert started - last_seen < 3.5
+
+
 def test_car_waits_for_people_at_a_green_light(monkeypatch):
     monkeypatch.setattr(config, "PERSON_SPEED", 10.0)
     loop = ArLoop(start_distance=10.0, reuses_pictures=True).run(0.8)
