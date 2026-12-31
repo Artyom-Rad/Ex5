@@ -245,7 +245,8 @@ def test_turned_light_gives_its_heading(scene, detector):
 def standing_at(point):
     """One person at a board point, in the form that draw_objects takes."""
     nowhere = LanePlace(np.asarray(point, dtype=float), 0.0, 0.0, 0.0)
-    return SimpleNamespace(kind=ObjectKind.PERSON, line_place=nowhere, people=(None,),
+    return SimpleNamespace(kind=ObjectKind.PERSON, place=nowhere, line_place=nowhere,
+                           people=(None,),
                            foot_of=lambda person: np.asarray(point, dtype=float))
 
 

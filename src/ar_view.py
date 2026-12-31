@@ -26,6 +26,7 @@ def draw_objects(picture: np.ndarray, car: CarState, objects: tuple,
                  camera_model: CameraModel = CameraModel()) -> np.ndarray:
     """A copy of the picture with the objects, as a car at this place sees them."""
     view = _View(picture.copy(), car, camera_model)
+    objects = [thing for thing in objects if view.may_show(thing)]
     for thing in objects:
         if thing.kind is ObjectKind.CROSSWALK:
             _draw_stripes(view, thing)
@@ -54,6 +55,12 @@ class _View:
 
     def distance_to(self, point: np.ndarray) -> float:
         return math.dist(point, self._lens)
+
+    def may_show(self, thing) -> bool:
+        """False for an object that is too far away, or completely behind the camera."""
+        ahead = self._car.to_car([thing.place.middle])[0, 0] - self._camera_model.forward
+        return (ahead > -config.LIGHT_STOP_DISTANCE
+                and self.distance_to(thing.place.middle) < config.AR_VIEW_DISTANCE)
 
     def is_ahead(self, point: np.ndarray) -> bool:
         return self._car.to_car([point])[0, 0] > self._camera_model.forward

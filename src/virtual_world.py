@@ -328,15 +328,15 @@ class Check:
         return self.verdict is not Verdict.REFUSED
 
 
-def braking_zone() -> float:
+def braking_zone(vision_time: float, frame_rate: float) -> float:
     """How far before the car a stop line comes too late, in cm.
 
     The car needs some frames to believe what it sees, the picture and the command are on
     their way for some time, and then the car has to brake.
     """
     speed = real_speed(config.STRAIGHT_SPEED)
-    waiting = (config.VIDEO_DELAY + config.VISION_TIME + config.COMMAND_DELAY
-               + config.OBJECT_FRAMES_MIN / config.FRAME_RATE)
+    waiting = (config.VIDEO_DELAY + vision_time + config.COMMAND_DELAY
+               + config.OBJECT_FRAMES_MIN / frame_rate)
     return speed * (waiting + config.SLOW_DOWN_TIME)
 
 
@@ -378,6 +378,7 @@ class VirtualWorld:
 
     def __init__(self, track: Track, car: CarState, now: float = 0.0,
                  random_seed: int = config.AR_SEED, camera_model: CameraModel = CameraModel()):
+        self.track = track
         self.lane = Lane(track)
         self.events = []
         self._objects = {}  # by number
@@ -389,6 +390,7 @@ class VirtualWorld:
         self._rear = self.lane.distance_of(car.to_board([(CAR_REAR, 0.0)])[0])
         self._slow_since = -math.inf  # the car stands before the drive begins
         self._stands = True
+        self._is_placed = False  # no light changes before the car was somewhere
         self._lock = threading.RLock()
 
     # What the window and the picture need
@@ -491,11 +493,17 @@ class VirtualWorld:
 
     # What the car does
 
-    def advance_to(self, now: float, car: CarState) -> tuple:
-        """Move the world to a time at which the car is at this place. Returns the objects."""
+    def advance_to(self, now: float, car: Optional[CarState]) -> tuple:
+        """Move the world to a time at which the car is at this place. Returns the objects.
+
+        Without a place only the time goes on: nothing is passed, and no light sees a car stop.
+        """
         with self._lock:
             duration, self._time = now - self._time, now
-            self._follow_car(car)
+            if car is not None:
+                self._follow_car(car)
+            else:
+                self._is_placed = False
             for known in list(self._objects.values()):
                 if known.kind is ObjectKind.LIGHT:
                     self._advance_light(known)
@@ -503,6 +511,14 @@ class VirtualWorld:
                     self._advance_people(known, duration)
                 self._remove_if_done(known.number)
             return self.objects
+
+    def put_car(self, car: CarState) -> None:
+        """The car was put somewhere else, so it has passed nothing on the way there."""
+        with self._lock:
+            self._front, self._rear = (self.lane.distance_of(end) for end in car.to_board(
+                [(CAR_FRONT, 0.0), (CAR_REAR, 0.0)]))
+            self._objects = {number: replace(known, was_ahead=False)
+                             for number, known in self._objects.items()}
 
     def note_seen(self, kind: ObjectKind, point: np.ndarray) -> None:
         """The car believes that it sees an object of this kind at a board point."""
@@ -523,6 +539,11 @@ class VirtualWorld:
                 changed = replace(seen, seen_at=self._time)
             self._objects[seen.number] = changed
             self._note("detected", seen.name, seen)
+
+    def note_place(self, name: str) -> None:
+        """Log that the place of the car was lost or found."""
+        with self._lock:
+            self._note(name, "", None)
 
     def note_decision(self, name: str, point: np.ndarray) -> None:
         """Log something that the car decided about a light, such as "too late"."""
@@ -593,6 +614,7 @@ class VirtualWorld:
             self._slow_since = None
         elif self._slow_since is None:
             self._slow_since = self._time
+        self._is_placed = True
         stands = (self._slow_since is not None
                   and self._time - self._slow_since >= config.STANDING_TIME)
         if stands != self._stands:
@@ -609,7 +631,7 @@ class VirtualWorld:
             return
         changed = light
         to_line = self._to_line(light)
-        if (light.phase is Phase.RED_UNTIL_STOP and self._stands
+        if (light.phase is Phase.RED_UNTIL_STOP and self._stands and self._is_placed
                 and -light.to_line < to_line <= config.STANDING_DISTANCE):
             changed = replace(light, phase=Phase.RED, phase_ends=self._time + config.RED_TIME)
         while changed.phase_ends <= self._time:

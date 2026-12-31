@@ -351,4 +351,5 @@ def test_seeing_and_deciding_never_import_the_virtual_world():
             reached.add(module)
             waiting += imported_modules(module)
     assert {"config", "car_model"} <= reached
-    assert not reached & {"virtual_world", "ar_view", "ar_drive", "ar_window", "simulator"}
+    assert not reached & {"virtual_world", "ar_view", "ar_drive", "ar_window", "simulator",
+                          "localizer"}

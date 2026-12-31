@@ -11,6 +11,7 @@ import pytest
 import ar_icons
 import ar_window
 import config
+from ar_drive import ArSimulator
 from ar_window import (FORBIDDEN_COLOR, GHOST_COLORS, LIGHT_COLOR, ArWindow, BoardMap)
 from object_detection import ObjectKind
 from std_tools import BOARDS
@@ -82,7 +83,8 @@ def made(root, track):
         return bind(sequence, handler)
 
     root.bind = remember
-    window = ArWindow(root, track, SimpleNamespace(world=world, state=car),
+    simulator = SimpleNamespace(world=world, state=car, needs_start=False, braking_zone=11.5)
+    window = ArWindow(root, track, simulator,
                       lambda: state.view, on_stop)
     yield SimpleNamespace(window=window, world=world, car=car, state=state, root=root,
                           handlers=handlers)
@@ -633,7 +635,8 @@ def test_window_ends_when_there_is_nothing_to_look_at(made):
 @pytest.mark.integration
 def test_error_in_a_callback_ends_the_window_and_is_raised(monkeypatch, track):
     car = Lane(track).car_with_front_at(20.0)
-    simulator = SimpleNamespace(world=VirtualWorld(track, car), state=car)
+    simulator = SimpleNamespace(world=VirtualWorld(track, car), state=car, needs_start=False,
+                                braking_zone=11.5)
     try:
         hidden = tk.Tk()
     except tk.TclError as error:
@@ -653,3 +656,40 @@ def test_error_in_a_callback_ends_the_window_and_is_raised(monkeypatch, track):
     with pytest.raises(RuntimeError, match="the pipeline failed"):
         ar_window.show_ar_window(track, simulator, look)
     assert len(looks) == 2
+
+
+# --- The place of the real car ---------------------------------------------------------------
+
+def test_first_click_shows_where_the_real_car_stands(shared_root):
+    """A car without a known place asks for it. Only then a click places objects."""
+    class UnknownCar:
+        def __init__(self, simulator):
+            self.world, self.state, self.needs_start = simulator.world, None, True
+            self.braking_zone = simulator.braking_zone
+            self.starts = []
+
+        def start_at(self, distance):
+            self.starts.append(distance)
+            self.needs_start = False
+
+    root = tk.Toplevel(shared_root)
+    root.withdraw()
+    track = load_track("white")
+    car = UnknownCar(ArSimulator(track))
+    window = ArWindow(root, track, car, lambda: (None, "State: wait"), lambda: None)
+    try:
+        assert window.status.cget("text") == ar_window.WHERE_IS_THE_CAR
+        window.choose_crosswalk()
+        x, y = window.map.pixels(car.world.lane.at(50.0).middle)
+        event = tk.Event()
+        event.x, event.y = round(x), round(y)
+        window._on_press(event)  # too early: it was meant for an object
+        assert car.starts == [] and window.wanted is not None
+        window._asks_since -= config.AR_PAUSE_BEFORE_START
+        window._on_press(event)
+        assert car.starts == [pytest.approx(50.0, abs=0.5)] and car.world.objects == ()
+        window._on_press(event)
+        assert len(car.world.objects) == 1
+    finally:
+        window.stop()
+        root.destroy()

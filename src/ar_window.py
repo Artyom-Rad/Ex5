@@ -1,4 +1,7 @@
-"""The map of the mode `ar`: place virtual objects while the car drives.
+"""The map for virtual objects: place them while the car drives.
+
+The simulator knows where its car is. For the real car the user first clicks on the place where
+it stands, and again if the program has lost it.
 
 The window runs in the main thread. The threads of the drive never touch it. It looks at the
 newest picture and at the world several times a second, as the replay window does.
@@ -7,6 +10,7 @@ newest picture and at the world several times a second, as the replay window doe
 from __future__ import annotations
 
 import math
+import time
 import tkinter as tk
 from functools import partial
 from typing import Callable, Optional
@@ -16,13 +20,12 @@ import numpy as np
 
 import ar_icons as icons
 import config
-from ar_drive import ArSimulator
 from ar_icons import IconButton
 from ar_view import stripes_of
 from car_model import CAR_FRONT, CAR_REAR
 from object_detection import LAMPS, ObjectKind
 from track import Track
-from virtual_world import (Fault, Leaving, Sides, Verdict, braking_zone, new_crosswalk,
+from virtual_world import (Fault, Leaving, Sides, Verdict, new_crosswalk,
                            new_light)
 
 # All ways to divide 1 to 4 people between the sides. The mirror button gives the others.
@@ -42,6 +45,7 @@ FORBIDDEN_COLOR, ZONE_COLOR, CAR_COLOR = "#e00000", "#ff9000", "#ffc800"
 STOP_LINE_COLOR, LIGHT_COLOR, LINE_COLOR = "#e64600", "#0a1ee6", "#222222"
 GRAB_DISTANCE = 6.0  # an object this close to the mouse is meant, in cm
 TRACK_DISTANCE = 18.0  # farther from the track than this there is no ghost, in cm
+WHERE_IS_THE_CAR = "The place of the car is not known. Click on the map where its front stands."
 DRAG_PIXELS = 5  # a shorter movement with the button down is a click
 MENU_ICON_SIZE = 32
 MENU_DISTANCE = 45  # from the middle of the lane, so that both lights of a pair stay visible
@@ -143,14 +147,17 @@ def photo_of(picture: np.ndarray) -> tk.PhotoImage:
 class ArWindow:
     """The buttons, the map and the picture of the camera."""
 
-    def __init__(self, root: tk.Misc, track: Track, simulator: ArSimulator,
+    def __init__(self, root: tk.Misc, track: Track, car,
                  look: Callable[[], tuple], on_stop: Callable[[], None]):
-        """look() returns the newest picture, or None, and a line of text about the car."""
+        """car is an ArSimulator or a LocatedCar.
+
+        look() returns the newest picture, or None, and a line of text about the car.
+        """
         self.wanted = None  # the object that the next click places
         self.dragged = None  # the number of the object that moves with the mouse
         self.selected = None  # the number of the object whose menu is open
         self.error = None
-        self._root, self._world, self._simulator = root, simulator.world, simulator
+        self._root, self._world, self._car = root, car.world, car
         self._look = look
         self._on_stop = on_stop
         self._is_open = True
@@ -159,6 +166,7 @@ class ArWindow:
         self._mouse = None  # board point in cm, or None outside the map
         self._is_mirrored = False
         self._photo = None
+        self._asks_since = None  # when the place of the car was lost
         root.title("Virtual traffic (any key stops)")
         root.resizable(False, False)
         root.protocol("WM_DELETE_WINDOW", self.stop)
@@ -350,8 +358,15 @@ class ArWindow:
     def _on_press(self, event) -> None:
         self._on_motion(event)
         self._close_menu()
+        distance = self._mouse_distance()
+        if self._car.needs_start:
+            # The window asks only now and then, so the user may not have read the question yet.
+            is_read = (self._asks_since is not None and time.perf_counter() - self._asks_since
+                       > config.AR_PAUSE_BEFORE_START)
+            if distance is not None and is_read:
+                self._car.start_at(distance)
+            return
         if self.wanted is not None:
-            distance = self._mouse_distance()
             if distance is not None and self._world.place(self.wanted, distance).is_allowed:
                 self.cancel()
             return
@@ -399,6 +414,11 @@ class ArWindow:
     # Drawing
 
     def _refresh(self) -> None:
+        if not self._car.needs_start:
+            self._asks_since = None
+        elif self._asks_since is None:
+            self._asks_since = time.perf_counter()
+            self.cancel()
         # Asked first, because the run can also end by itself or with Ctrl+C.
         view = self._look()
         if view is None:
@@ -413,7 +433,7 @@ class ArWindow:
         self._next_refresh = self._root.after(config.AR_REFRESH_MS, self._refresh)
 
     def _draw_map(self) -> str:
-        """Draw everything that can move. Returns why the ghost is refused, or nothing."""
+        """Draw everything that can move. Returns what the user should know, or nothing."""
         self.canvas.delete("moving")
         objects = self._world.objects
         moving = self.wanted or next(
@@ -425,14 +445,21 @@ class ArWindow:
                 if thing.kind is ObjectKind.LIGHT and thing.number != self.dragged:
                     self.map.lane_part(thing.distance - config.LIGHT_GAP_MIN,
                                        2 * config.LIGHT_GAP_MIN, FORBIDDEN_COLOR)
-        self.map.lane_part(self._world.front, braking_zone(), ZONE_COLOR)
+        state = self._car.state
+        if state is not None:
+            self.map.lane_part(self._world.front, self._car.braking_zone, ZONE_COLOR)
         for thing in objects:
             if thing.number != self.dragged:
                 self.map.object(thing)
                 if thing.is_overdue:
                     self.map.warning(thing)
-        self.map.car(self._simulator.state)
+        if state is not None:
+            self.map.car(state)
         distance, reason = self._mouse_distance(), ""
+        if self._car.needs_start:
+            if distance is not None:
+                self.map.car(self._world.lane.car_with_front_at(distance))
+            return WHERE_IS_THE_CAR
         if moving is not None and distance is not None:
             ghost, check = self._world.preview(moving, distance, moving=self.dragged)
             self.map.object(ghost, GHOST_COLORS[check.verdict])
@@ -445,10 +472,10 @@ class ArWindow:
         return f"Refused: {reason}" if reason else ""
 
 
-def show_ar_window(track: Track, simulator: ArSimulator, look: Callable[[], tuple]) -> None:
+def show_ar_window(track: Track, car, look: Callable[[], tuple]) -> None:
     """Open the window, and return when the run is over."""
     root = tk.Tk()
-    window = ArWindow(root, track, simulator, look, on_stop=root.quit)
+    window = ArWindow(root, track, car, look, on_stop=root.quit)
     try:
         root.mainloop()
     finally:
