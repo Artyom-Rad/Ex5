@@ -41,7 +41,7 @@ class Pipeline:
     car.send(command) passes the command to the car, and car.stop() ends the drive.
     record(frame) gets every frame, also those that vision skips.
     used_detection() returns the detection after decide has removed false lines from it.
-    add_objects(frame, detection) adds virtual objects to both. Only the mode `ar` uses it.
+    add_objects(frame, detection) adds virtual objects to both. Only for virtual objects.
     """
 
     def __init__(self, source, detect, decide, car, record,
@@ -118,7 +118,7 @@ class Pipeline:
                 result = VisionResult(frame.number, frame.captured_at, frame.received_at,
                                       time.perf_counter(), detection)
                 if self._add_objects is not None:
-                    result.detection = detection.for_report()  # this mode has no time limit
+                    result.detection = detection.for_report()  # such a drive can be long
                 self.newest_view = (frame, detection)
                 self.results.append(result)
                 self._result_slot.put((result, detection))

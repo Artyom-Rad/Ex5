@@ -117,3 +117,29 @@ class RecordedVideo:
 
     def close(self) -> None:
         self._video.release()
+
+
+class WaitingVideo(RecordedVideo):
+    """A video that shows a still picture while the program waits for the user.
+
+    With virtual objects the user has to show where the car stands. The car in the video would
+    drive away meanwhile.
+    """
+
+    def __init__(self, path: Path):
+        super().__init__(path)
+        self.is_waiting = lambda: False  # replaced when it is known who can tell
+        self._shown = None  # the last picture
+        self._shown_at = 0.0
+
+    def read(self) -> Optional[Frame]:
+        if self._shown is None or not self.is_waiting():
+            self._shown = super().read()
+        else:
+            time.sleep(1 / self.frame_rate)
+            now = time.perf_counter()
+            self._start += now - self._shown_at  # the rest of the video is due later
+            self._frame_count += 1
+            self._shown = Frame(self._frame_count, self._shown.image, now, now)
+        self._shown_at = time.perf_counter()
+        return self._shown

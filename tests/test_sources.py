@@ -9,7 +9,7 @@ import pytest
 import config
 import sources
 from fake_camera import FakeCapture, ffmpeg_options
-from sources import CarCamera, RecordedVideo
+from sources import CarCamera, RecordedVideo, WaitingVideo
 from video_tools import write_video
 
 
@@ -193,3 +193,27 @@ def test_opening_the_camera_does_not_change_how_video_files_are_read(monkeypatch
         frame_count += 1
     video.release()
     assert frame_count == 10, f"only {frame_count} of 10 frames could be read"
+
+
+def test_waiting_video_stands_still_until_it_may_go_on(tmp_path):
+    path = tmp_path / "numbers.mp4"
+    write_video(path, [np.full((90, 160, 3), 10 * number, np.uint8) for number in range(1, 9)], 25.0)
+    source = WaitingVideo(path)
+    waiting = [True]
+    source.is_waiting = lambda: waiting[0]
+    try:
+        still = [source.read() for _picture in range(6)]
+        assert len({round(frame.image.mean() / 10) for frame in still}) == 1
+        assert [frame.number for frame in still] == [1, 2, 3, 4, 5, 6]
+        waiting[0] = False
+        rest = []
+        while (frame := source.read()) is not None:
+            rest.append(frame)
+    finally:
+        source.close()
+    assert [round(frame.image.mean() / 10) for frame in rest] == list(range(2, 9))
+    assert [frame.number for frame in rest] == list(range(7, 14))
+    # The rest plays at its own speed, and not all at once to catch up.
+    gaps = np.diff([frame.captured_at for frame in rest])
+    assert gaps == pytest.approx(0.04, abs=0.005)
+    assert rest[0].captured_at > still[-1].captured_at
