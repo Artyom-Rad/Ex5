@@ -77,6 +77,7 @@ needed for these.
 python -m pip install -r requirements.txt
 python src/main.py simulate --board 5      # the simulated car drives, any key stops it
 python src/main.py video                   # a window with a button to upload your own video
+python src/main.py ar                      # place virtual traffic lights and people on a live map
 ```
 
 ## The problem
@@ -106,6 +107,8 @@ and speed. The software has to:
 - Steering, recovery, speed control and lap counting.
 - A simulator with six boards: four from the pictures in `Race Ex4.docx`, board 5 and a printed board.
 - A window to upload a video and get it back with the overlay.
+- A live map with virtual traffic lights, crosswalks and people, for the simulated car. The car
+  reacts to them only by what it sees in its picture.
 - For each run: original video, overlay video, frame CSV and turns CSV, plus
   line visibility and a latency report.
 - A fixed benchmark for the simulator and for real videos.
@@ -117,7 +120,8 @@ and speed. The software has to:
 ### Not included
 
 - AI models, reinforcement learning or any other model training.
-- Depth estimation, obstacle detection and mapping for finding the way home.
+- Depth estimation, detection of real obstacles and mapping for finding the way home.
+- Virtual objects for the real car. They need its position on the board, which it does not report.
 - Reverse in autonomous driving.
 - Support for other car models, and changes to the car's hardware or firmware.
 
@@ -232,6 +236,62 @@ dots are shown on the video, but the steering does not come from the slope betwe
 The turns, the track memory and one of the two lap counts come from this estimated
 movement, because the car does not report its position. In the simulator the true
 number of laps is printed next to it. On the real car, check the laps on the video.
+
+## Virtual traffic: place objects while the car drives
+
+```powershell
+python src/main.py ar --board white        # or 1, 2, 4, 5, printed
+```
+
+![The map of the mode ar](docs/images/ar-map.png)
+
+The map is on the left, and the picture that the car sees is on the right. The run has no time limit. The
+stop button, any key, or closing the window ends it.
+
+| Button | What it places |
+|---|---|
+| Green light / red light | A traffic light that starts with this color. Icons below choose the left, the right or both sides. |
+| Crosswalk | An empty crosswalk |
+| Pedestrians | Asks how many, together or one by one, and how many on each side. The arrows swap the sides. |
+| Trash can with objects | Deletes everything |
+| Stop | Ends the run and saves it |
+
+- **Place:** move the mouse to the track. A ghost shows the place and the space that the object takes. Click
+  to place it, or use the right mouse button to put it away.
+- **Green ghost:** allowed. **Orange:** allowed, but the car may not be able to stop. An eye means that a bend
+  hides the light until it is close. **Red:** refused.
+- **Move:** drag an object. It starts again from its first state.
+- **Change:** click an object for a small menu. A light can be broken in five ways or repaired. A crosswalk can
+  stay, disappear after the car (the default), or disappear 5 seconds after the car saw it.
+- **Orange part in front of the car:** a stop line there comes too late, about 11.5 cm. For a light, its line is
+  15 cm before it.
+- **Red parts:** closer than 40 cm to another light. They show only while a light is placed or dragged.
+- **Yellow triangle:** the car has passed the object, but it stays because it is broken.
+
+What the car does:
+
+| It sees | It |
+|---|---|
+| Red, yellow, or a light that is off | Stops at the line. If that is not possible any more, it drives on and logs `too late`. |
+| Red and yellow together | Does not start yet, or stops |
+| Green | Drives, if nobody is on or beside the crosswalk |
+| A person on the crosswalk or waiting beside it | Always brakes |
+| An empty crosswalk | Drives on |
+
+If a light does not change for 10 seconds, the car reports a suspected fault and stays until the light is
+repaired or deleted.
+
+Besides the usual files, a run saves `ar.mp4`, which is what the car saw, and `events.csv` with everything that
+happened to the objects. Its distance is from the front of the car to the stop line, and negative behind it.
+`overlay.mp4` is made from the original pictures and shows no objects.
+
+**Limits:**
+
+- It works with the simulated car only.
+- In tests with a controlled clock, an object whose stop line appears 15 cm ahead was always obeyed. On a slow
+  computer the reaction takes longer.
+- In sharp turns the car cannot see where the lane goes. It then stops up to about 8 cm before the line or 2 cm
+  behind it, and some lights are visible only when it is too late.
 
 ## Drive the real car
 

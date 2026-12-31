@@ -62,6 +62,13 @@ flowchart LR
 | `overlay.py` | Draws the lines, the dots, wheel and speed on a frame |
 | `recorder.py`, `reports.py`, `video_files.py` | Videos, CSV files and the summary |
 | `benchmark.py` | Measures all boards and videos in a way that can be repeated |
+| **Virtual objects, mode `ar`** | |
+| `virtual_world.py` | The lights, crosswalks and people: where they may stand, their timers, when they disappear |
+| `ar_view.py` | Draws them into the camera picture, where the camera would see them |
+| `object_detection.py` | Finds them again in the picture, by color, size and place |
+| `traffic_rules.py` | Remembers what was seen and decides: stop or go |
+| `ar_drive.py` | Connects these parts with the simulator and the pipeline |
+| `ar_window.py`, `ar_icons.py` | The map with its buttons |
 | **Tools** | |
 | `replay_window.py` | The window with the upload button |
 | `manual.py`, `steering_test.py`, `latency_test.py` | Driving by hand, and measuring the car |
@@ -129,15 +136,22 @@ stateDiagram-v2
     FOLLOW --> STOPPED: no line on a straight,<br>or outside the lane for 1.5 s
     FINISH_TURN --> STOPPED: no line for 0.5 s,<br>or outside the lane for 1.5 s
     ALIGN --> STOPPED: no line on a straight,<br>or outside the lane for 1.5 s
+    FOLLOW --> WAIT: red light or people ahead
+    WAIT --> FOLLOW: free again
 ```
 
 The rules are in `Controller._next_state`. The first rule that fits decides.
+
+`WAIT` exists only with virtual objects. The car can enter it from every state but `STOPPED`, and goes back to the
+state that fits the lane. While it stands there, the memory of the lines and all timers of the lane stand still,
+because every wait is longer than the 1.8 s for which lines are remembered.
 
 ## 5. What the modes share
 
 | Mode | Frames | Seeing and deciding | Commands go to | Clock |
 |---|---|---|---|---|
 | `simulate` | Simulator | The same | Simulated car | Real, or simulated with `--fixed-step` |
+| `ar` | Simulator, and virtual objects drawn into the picture | The same, and the objects | Simulated car | Real |
 | `drive --send` | Car camera | The same | Real car | Real |
 | `drive` | Car camera, or a file with `--video` | The same. With a file, without memory of old lines. | Printed only | Real |
 | `video` | Video file, every frame | The same, without memory of old lines | Overlay and CSV | Time in the video |
@@ -147,7 +161,45 @@ The rules are in `Controller._next_state`. The first rule that fits decides.
 With a recorded file no old lines are kept, because the car in a recording does not follow our commands. The
 program could not know where the old lines are now.
 
-## 6. Coordinates and units
+## 6. Virtual objects
+
+```mermaid
+flowchart LR
+    USER[Map window] -->|places objects| WORLD[virtual_world.py]
+    WORLD -->|as they were at the capture| DRAW[ar_view.py<br>draws them]
+    CAM[Original picture] --> DRAW
+    CAM --> LINES[detection.py<br>finds the lines]
+    DRAW -->|only pixels| OBJ[object_detection.py<br>finds the objects]
+    OBJ --> RULES[traffic_rules.py]
+    LINES --> CTL[controller.py]
+    RULES <--> CTL
+    CTL -->|command| CAR[Simulated car]
+    CTL -.->|what the car has seen| WORLD
+```
+
+**The car does not know the world.** The only way from the world to the controller goes through the pixels of the
+picture. A test follows the imports of all modules that see and decide, and another one checks that an object
+which is not drawn causes no reaction. The other direction is allowed: a light changes after the car has seen it.
+
+**The delay stays visible.** Each picture gets the objects as they were when it was taken, not as they are when it
+arrives 0.125 s later.
+
+**How an object is found.** Lights are blue, people magenta and stripes turquoise. These strong colors almost
+never appear in the pictures of the three races. The lowest pixel of an object touches the ground, and each ground
+pixel belongs to one place, so this gives the distance. Then the height in the picture has to fit this distance.
+
+**How far a light is along the lane.** Behind a bend the car cannot see the lane up to the light. But a turned
+light looks narrower, and its closer edge looks higher. This gives the direction of the lane there. From the direct
+distance and the two angles at its ends follows the length of the bent way. Two lights beside the same place are
+a pair, and the lane goes through the middle between them.
+
+**When it brakes.** The rules calculate where the car will be when the command takes effect, 2.3 cm for braking,
+and a reserve of 3.5 cm. The stop comes out of `Controller.decide`, so the motion estimate knows about it.
+
+**Threads.** The window runs in the main thread. The world has a lock, and its objects are never changed but
+replaced, so a picture can be drawn from an older state without holding the lock.
+
+## 7. Coordinates and units
 
 - **Car:** (forward, right) in cm from the middle of the rear axle.
 - **Board:** x along the long side and y down, in cm, as in a picture. Headings are in radians and

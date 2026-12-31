@@ -1,6 +1,6 @@
 # Software Test Description (STD)
 
-Test cases for the simulator and the video mode of Race Ex4. The plan behind them is in [STP.md](STP.md), and
+Test cases for the simulator, the video mode and the virtual objects of Race Ex4. The plan behind them is in [STP.md](STP.md), and
 the results are in [test-report.md](test-report.md).
 
 - Each test case has exactly one test function. TC-DOC-001 checks this.
@@ -23,6 +23,9 @@ the results are in [test-report.md](test-report.md).
 | 8. Edge cases: fail-safe stop | TC-SAFE-001 to TC-SAFE-004 |
 | 8. Edge cases: documents | TC-DOC-001 |
 | 9. Video replay | TC-VID-001 to TC-VID-006 |
+| 10. Seeing virtual objects | TC-SEE-001 to TC-SEE-012 |
+| 11. Map window | TC-MAP-001 to TC-MAP-012 |
+| 12. Virtual world and driving | TC-AR-001 to TC-AR-022 |
 
 ## 1. Unit and sanity
 
@@ -1297,3 +1300,699 @@ the results are in [test-report.md](test-report.md).
   2. Count the frames of the overlay.
 - **Expected Result**: The overlay plays and has 4 frames.
 - **Automation Status**: Automated, `tests/test_replay_window.py::test_cancelling_leaves_a_playable_part` (markers: integration)
+
+## 10. Seeing virtual objects
+
+### TC-SEE-001: A drawn light is found at its true place, 20 to 45 cm ahead
+
+- **Test ID**: TC-SEE-001
+- **Title**: A drawn light is found at its true place, 20 to 45 cm ahead
+- **Category**: 10. Seeing virtual objects
+- **Priority**: Critical
+- **Objective**: Show that the distance of a light is right.
+- **Preconditions**: Simulated camera pictures on the boards `white` and `5` (pink), objects drawn with `ar_view.draw_objects`.
+- **Inputs/Parameters**: Pairs of lights 20, 30 and 45 cm ahead
+- **Step-by-Step Procedure**:
+  1. Draw a pair.
+  2. Detect.
+  3. Compare with the true places of the poles.
+- **Expected Result**: Two lights, each at most 1.5 cm from its pole.
+- **Automation Status**: Automated, `tests/test_object_detection.py::test_light_is_found_at_its_true_place` (markers: integration)
+
+### TC-SEE-002: A drawn crosswalk is found at its true middle
+
+- **Test ID**: TC-SEE-002
+- **Title**: A drawn crosswalk is found at its true middle
+- **Category**: 10. Seeing virtual objects
+- **Priority**: High
+- **Objective**: Show that a crosswalk is found at its place.
+- **Preconditions**: Simulated camera pictures on the boards `white` and `5` (pink), objects drawn with `ar_view.draw_objects`.
+- **Inputs/Parameters**: Crosswalks 20 to 35 cm ahead
+- **Step-by-Step Procedure**:
+  1. Draw a crosswalk.
+  2. Detect.
+- **Expected Result**: One crosswalk with its middle at most 1.5 cm from the true one.
+- **Automation Status**: Automated, `tests/test_object_detection.py::test_crosswalk_is_found_at_its_true_place` (markers: integration)
+
+### TC-SEE-003: People on both sides are found where their feet touch the ground
+
+- **Test ID**: TC-SEE-003
+- **Title**: People on both sides are found where their feet touch the ground
+- **Category**: 10. Seeing virtual objects
+- **Priority**: Critical
+- **Objective**: Show that people are found where they stand.
+- **Preconditions**: Simulated camera pictures on the boards `white` and `5` (pink), objects drawn with `ar_view.draw_objects`.
+- **Inputs/Parameters**: One person on each side, 20, 30 and 45 cm ahead
+- **Step-by-Step Procedure**:
+  1. Draw the crosswalk with its people.
+  2. Detect.
+- **Expected Result**: Two people, each at most 1.5 cm from the true feet.
+- **Automation Status**: Automated, `tests/test_object_detection.py::test_people_are_found_where_their_feet_are` (markers: integration)
+
+### TC-SEE-004: Every color of a light is read correctly, on both lights of a pair
+
+- **Test ID**: TC-SEE-004
+- **Title**: Every color of a light is read correctly, on both lights of a pair
+- **Category**: 10. Seeing virtual objects
+- **Priority**: Critical
+- **Objective**: Show that every color of a light is read.
+- **Preconditions**: Simulated camera pictures on the boards `white` and `5` (pink), objects drawn with `ar_view.draw_objects`.
+- **Inputs/Parameters**: Green, yellow, red, red and yellow, off; 20, 30 and 45 cm
+- **Step-by-Step Procedure**:
+  1. Draw a pair in the color.
+  2. Detect.
+- **Expected Result**: Both lights have that color.
+- **Automation Status**: Automated, `tests/test_object_detection.py::test_every_color_is_read` (markers: integration)
+
+### TC-SEE-005: A light seen from the opposite lane is not a light
+
+- **Test ID**: TC-SEE-005
+- **Title**: A light seen from the opposite lane is not a light
+- **Category**: 10. Seeing virtual objects
+- **Priority**: High
+- **Objective**: Show that a light of the opposite lane is ignored.
+- **Preconditions**: Simulated camera pictures on the boards `white` and `5` (pink), objects drawn with `ar_view.draw_objects`.
+- **Inputs/Parameters**: A car that drives against the lane toward a light
+- **Step-by-Step Procedure**:
+  1. Draw the back of the pair.
+  2. Detect.
+- **Expected Result**: No light.
+- **Automation Status**: Automated, `tests/test_object_detection.py::test_back_of_a_light_gives_nothing` (markers: integration)
+
+### TC-SEE-006: The direction of a turned light is measured with about the right value
+
+- **Test ID**: TC-SEE-006
+- **Title**: The direction of a turned light is measured with about the right value
+- **Category**: 10. Seeing virtual objects
+- **Priority**: High
+- **Objective**: Show that the direction of a turned light is measured.
+- **Preconditions**: Simulated camera pictures on the boards `white` and `5` (pink), objects drawn with `ar_view.draw_objects`.
+- **Inputs/Parameters**: Lights turned 20 to 60 degrees against the car
+- **Step-by-Step Procedure**:
+  1. Draw each fully visible turned light.
+  2. Compare the measured heading with the true one.
+- **Expected Result**: At least 10 samples, median error at most 15 degrees.
+- **Automation Status**: Automated, `tests/test_object_detection.py::test_turned_light_gives_its_heading` (markers: integration)
+
+### TC-SEE-007: A light behind a person has the right color or none, never a wrong one
+
+- **Test ID**: TC-SEE-007
+- **Title**: A light behind a person has the right color or none, never a wrong one
+- **Category**: 10. Seeing virtual objects
+- **Priority**: Critical
+- **Objective**: Show that a covered lamp never gives a wrong color.
+- **Preconditions**: Simulated camera pictures on the boards `white` and `5` (pink), objects drawn with `ar_view.draw_objects`.
+- **Inputs/Parameters**: A person at many places between the camera and a light, four colors
+- **Step-by-Step Procedure**:
+  1. Draw the light and the person.
+  2. Detect.
+- **Expected Result**: The right color, no color or no light. At least one case is covered.
+- **Automation Status**: Automated, `tests/test_object_detection.py::test_covered_lamp_never_gives_a_wrong_color` (markers: integration)
+
+### TC-SEE-008: A colored spot of the wrong size is not an object
+
+- **Test ID**: TC-SEE-008
+- **Title**: A colored spot of the wrong size is not an object
+- **Category**: 10. Seeing virtual objects
+- **Priority**: Medium
+- **Objective**: Show that colored spots are not taken for objects.
+- **Preconditions**: Simulated camera pictures on the boards `white` and `5` (pink), objects drawn with `ar_view.draw_objects`.
+- **Inputs/Parameters**: Blue, magenta and turquoise rectangles of wrong sizes
+- **Step-by-Step Procedure**:
+  1. Paint a spot into a picture.
+  2. Detect.
+- **Expected Result**: Nothing is found.
+- **Automation Status**: Automated, `tests/test_object_detection.py::test_spot_of_the_wrong_size_is_no_object` (markers: unit)
+
+### TC-SEE-009: Drawing works on a copy of the picture
+
+- **Test ID**: TC-SEE-009
+- **Title**: Drawing works on a copy of the picture
+- **Category**: 10. Seeing virtual objects
+- **Priority**: Medium
+- **Objective**: Show that drawing does not change the camera picture.
+- **Preconditions**: Simulated camera pictures on the boards `white` and `5` (pink), objects drawn with `ar_view.draw_objects`.
+- **Inputs/Parameters**: A pair of lights and a crosswalk with four people
+- **Step-by-Step Procedure**:
+  1. Draw the objects.
+  2. Compare the original with its copy.
+- **Expected Result**: The original is unchanged, the result differs.
+- **Automation Status**: Automated, `tests/test_object_detection.py::test_drawing_leaves_the_original_picture` (markers: unit)
+
+### TC-SEE-010: Objects behind the car are not drawn
+
+- **Test ID**: TC-SEE-010
+- **Title**: Objects behind the car are not drawn
+- **Category**: 10. Seeing virtual objects
+- **Priority**: Medium
+- **Objective**: Show that nothing behind the car is drawn.
+- **Preconditions**: Simulated camera pictures on the boards `white` and `5` (pink), objects drawn with `ar_view.draw_objects`.
+- **Inputs/Parameters**: A pair of lights, or a crosswalk with people, 30 cm behind
+- **Step-by-Step Procedure**:
+  1. Draw the object.
+- **Expected Result**: The picture is unchanged.
+- **Automation Status**: Automated, `tests/test_object_detection.py::test_nothing_is_drawn_behind_the_car` (markers: unit)
+
+### TC-SEE-011: Nothing lasting is found in the videos of the three races
+
+- **Test ID**: TC-SEE-011
+- **Title**: Nothing lasting is found in the videos of the three races
+- **Category**: 10. Seeing virtual objects
+- **Priority**: Critical
+- **Objective**: No false alarms on the real camera.
+- **Preconditions**: The three `races/*/original.mp4`.
+- **Inputs/Parameters**: Every frame
+- **Step-by-Step Procedure**:
+  1. Detect in each frame.
+  2. Count frames in a row for each kind.
+- **Expected Result**: No kind is found in 3 frames in a row.
+- **Automation Status**: Automated, `tests/test_object_detection.py::test_no_lasting_object_in_a_real_race` (markers: integration)
+
+### TC-SEE-012: Nothing lasting is found in a simulated lap without objects
+
+- **Test ID**: TC-SEE-012
+- **Title**: Nothing lasting is found in a simulated lap without objects
+- **Category**: 10. Seeing virtual objects
+- **Priority**: Critical
+- **Objective**: No false alarms in the simulator.
+- **Preconditions**: All six boards without objects.
+- **Inputs/Parameters**: A car every 1.1 cm along the lane
+- **Step-by-Step Procedure**:
+  1. Render each place.
+  2. Detect.
+  3. Count frames in a row.
+- **Expected Result**: No kind is found in 3 frames in a row.
+- **Automation Status**: Automated, `tests/test_object_detection.py::test_no_lasting_object_in_a_simulated_lap` (markers: integration)
+
+## 11. Map window
+
+### TC-MAP-001: The six tool buttons are icons without text, each with a tooltip
+
+- **Test ID**: TC-MAP-001
+- **Title**: The six tool buttons are icons without text, each with a tooltip
+- **Category**: 11. Map window
+- **Priority**: Medium
+- **Objective**: Show that the tools are icons only.
+- **Preconditions**: Board `5`, a standing car. The window stays hidden, and mouse events are simulated.
+- **Inputs/Parameters**: None
+- **Step-by-Step Procedure**:
+  1. Open the window.
+  2. Look at the six tool buttons.
+- **Expected Result**: Each has an icon, no text and a tooltip.
+- **Automation Status**: Automated, `tests/test_ar_window.py::test_tool_buttons_have_icons_without_text` (markers: unit)
+
+### TC-MAP-002: A light offers left, both and right, and both is the default
+
+- **Test ID**: TC-MAP-002
+- **Title**: A light offers left, both and right, and both is the default
+- **Category**: 11. Map window
+- **Priority**: High
+- **Objective**: Show the choice of the sides.
+- **Preconditions**: Board `5`, a standing car. The window stays hidden, and mouse events are simulated.
+- **Inputs/Parameters**: Both light tools
+- **Step-by-Step Procedure**:
+  1. Choose a light.
+  2. Press each side.
+- **Expected Result**: Left, both and right are offered; both is the default.
+- **Automation Status**: Automated, `tests/test_ar_window.py::test_light_offers_three_sides_with_both_chosen` (markers: unit)
+
+### TC-MAP-003: The 8 splits and the mirror button give all 14 cases
+
+- **Test ID**: TC-MAP-003
+- **Title**: The 8 splits and the mirror button give all 14 cases
+- **Category**: 11. Map window
+- **Priority**: High
+- **Objective**: Show that every case of pedestrians can be chosen.
+- **Preconditions**: Board `5`, a standing car. The window stays hidden, and mouse events are simulated.
+- **Inputs/Parameters**: 1 to 4 people
+- **Step-by-Step Procedure**:
+  1. Choose each count and split.
+  2. Press the mirror button and repeat.
+- **Expected Result**: 8 splits are offered, with the mirror 14 cases.
+- **Automation Status**: Automated, `tests/test_ar_window.py::test_eight_splits_and_the_mirror_give_all_fourteen_cases` (markers: unit)
+
+### TC-MAP-004: A click places the object and puts the ghost away
+
+- **Test ID**: TC-MAP-004
+- **Title**: A click places the object and puts the ghost away
+- **Category**: 11. Map window
+- **Priority**: Critical
+- **Objective**: Check placing with the mouse.
+- **Preconditions**: Board `5`, a standing car. The window stays hidden, and mouse events are simulated.
+- **Inputs/Parameters**: Both lights and the crosswalk
+- **Step-by-Step Procedure**:
+  1. Choose a tool.
+  2. Click on the lane.
+- **Expected Result**: One object is added and the ghost is put away.
+- **Automation Status**: Automated, `tests/test_ar_window.py::test_click_places_and_puts_the_ghost_away` (markers: unit)
+
+### TC-MAP-005: A refused click keeps the ghost and adds nothing
+
+- **Test ID**: TC-MAP-005
+- **Title**: A refused click keeps the ghost and adds nothing
+- **Category**: 11. Map window
+- **Priority**: High
+- **Objective**: Check a refused place.
+- **Preconditions**: A light stands on the map.
+- **Inputs/Parameters**: A click 20 cm from it
+- **Step-by-Step Procedure**:
+  1. Choose a light.
+  2. Click.
+- **Expected Result**: Nothing is added and the ghost stays.
+- **Automation Status**: Automated, `tests/test_ar_window.py::test_refused_click_keeps_the_ghost_and_adds_nothing` (markers: unit)
+
+### TC-MAP-006: The ghost is green, orange or red, with an eye for a hidden light
+
+- **Test ID**: TC-MAP-006
+- **Title**: The ghost is green, orange or red, with an eye for a hidden light
+- **Category**: 11. Map window
+- **Priority**: High
+- **Objective**: Check the colors of the ghost.
+- **Preconditions**: Board `5`, a standing car. The window stays hidden, and mouse events are simulated.
+- **Inputs/Parameters**: Allowed, late, hidden and refused places
+- **Step-by-Step Procedure**:
+  1. Choose a light.
+  2. Move the mouse to the place.
+- **Expected Result**: Green, orange or red; an eye only for a hidden light.
+- **Automation Status**: Automated, `tests/test_ar_window.py::test_ghost_shows_whether_the_place_is_allowed` (markers: unit)
+
+### TC-MAP-007: The forbidden parts show only while a light is placed or dragged
+
+- **Test ID**: TC-MAP-007
+- **Title**: The forbidden parts show only while a light is placed or dragged
+- **Category**: 11. Map window
+- **Priority**: High
+- **Objective**: Check when the forbidden parts show.
+- **Preconditions**: Two lights stand on the map.
+- **Inputs/Parameters**: Tools and a drag
+- **Step-by-Step Procedure**:
+  1. Draw the map with no tool, a crosswalk, a light and a drag.
+- **Expected Result**: Red parts only for a light that is placed or dragged; the dragged one has none.
+- **Automation Status**: Automated, `tests/test_ar_window.py::test_forbidden_parts_only_while_a_light_is_placed_or_dragged` (markers: unit)
+
+### TC-MAP-008: Dragging moves an object and puts it back to its start state
+
+- **Test ID**: TC-MAP-008
+- **Title**: Dragging moves an object and puts it back to its start state
+- **Category**: 11. Map window
+- **Priority**: High
+- **Objective**: Check dragging.
+- **Preconditions**: A light that turned yellow.
+- **Inputs/Parameters**: A drag to a free place
+- **Step-by-Step Procedure**:
+  1. Drag the light.
+- **Expected Result**: It moves and is in its start state.
+- **Automation Status**: Automated, `tests/test_ar_window.py::test_dragging_moves_the_object_and_starts_it_again` (markers: unit)
+
+### TC-MAP-009: A short press on an object opens its menu and does not move it
+
+- **Test ID**: TC-MAP-009
+- **Title**: A short press on an object opens its menu and does not move it
+- **Category**: 11. Map window
+- **Priority**: Medium
+- **Objective**: Check the menu of an object.
+- **Preconditions**: A light stands on the map.
+- **Inputs/Parameters**: A press with 0 or 3 pixels of movement
+- **Step-by-Step Procedure**:
+  1. Press and release.
+- **Expected Result**: The menu opens and nothing moves.
+- **Automation Status**: Automated, `tests/test_ar_window.py::test_short_press_opens_the_menu` (markers: unit)
+
+### TC-MAP-010: The trash deletes one object, and a double click does no harm
+
+- **Test ID**: TC-MAP-010
+- **Title**: The trash deletes one object, and a double click does no harm
+- **Category**: 11. Map window
+- **Priority**: High
+- **Objective**: Check deleting from the menu.
+- **Preconditions**: Two lights stand on the map.
+- **Inputs/Parameters**: A double click on the trash
+- **Step-by-Step Procedure**:
+  1. Open the menu.
+  2. Press the trash twice.
+  3. Click where the light was.
+- **Expected Result**: Only that light is deleted, once, without an error.
+- **Automation Status**: Automated, `tests/test_ar_window.py::test_trash_deletes_and_a_double_click_is_harmless` (markers: unit)
+
+### TC-MAP-011: An object may disappear while it is dragged or its menu is open
+
+- **Test ID**: TC-MAP-011
+- **Title**: An object may disappear while it is dragged or its menu is open
+- **Category**: 11. Map window
+- **Priority**: High
+- **Objective**: Show that the window survives an object that disappears.
+- **Preconditions**: A light that is dragged, or whose menu is open.
+- **Inputs/Parameters**: Delete it from the world
+- **Step-by-Step Procedure**:
+  1. Draw the map.
+  2. Release the mouse.
+- **Expected Result**: The drag and the menu end without an error.
+- **Automation Status**: Automated, `tests/test_ar_window.py::test_object_that_disappears_while_it_is_held` (markers: unit)
+
+### TC-MAP-012: A key, the stop button and closing the window each stop the run once
+
+- **Test ID**: TC-MAP-012
+- **Title**: A key, the stop button and closing the window each stop the run once
+- **Category**: 11. Map window
+- **Priority**: Critical
+- **Objective**: Check every way of ending the run.
+- **Preconditions**: Board `5`, a standing car. The window stays hidden, and mouse events are simulated.
+- **Inputs/Parameters**: A key, the stop button, closing the window
+- **Step-by-Step Procedure**:
+  1. Stop in one way.
+  2. Stop again.
+- **Expected Result**: `on_stop` is called exactly once.
+- **Automation Status**: Automated, `tests/test_ar_window.py::test_every_way_of_stopping_calls_on_stop_once` (markers: unit)
+
+## 12. Virtual world and driving
+
+### TC-AR-001: Two lights are at least 40 cm apart, on both sides and across the lap start
+
+- **Test ID**: TC-AR-001
+- **Title**: Two lights are at least 40 cm apart, on both sides and across the lap start
+- **Category**: 12. Virtual world and driving
+- **Priority**: High
+- **Objective**: Show the distance rule at its exact limit.
+- **Preconditions**: Board `white` without pictures. The test moves the car and the clock.
+- **Inputs/Parameters**: 39.9 and 40 cm behind, before and across the start of the lap, with the second light on the left, right or both sides
+- **Step-by-Step Procedure**:
+  1. Place the first light.
+  2. Place the second one.
+- **Expected Result**: 39.9 cm is refused and changes nothing. 40 cm is allowed.
+- **Automation Status**: Automated, `tests/test_virtual_world.py::test_two_lights_need_a_distance` (markers: unit)
+
+### TC-AR-002: Dragging a light into a forbidden part changes nothing, elsewhere it restarts
+
+- **Test ID**: TC-AR-002
+- **Title**: Dragging a light into a forbidden part changes nothing, elsewhere it restarts
+- **Category**: 12. Virtual world and driving
+- **Priority**: High
+- **Objective**: Show that dragging obeys the same rule.
+- **Preconditions**: Board `white` without pictures. The test moves the car and the clock.
+- **Inputs/Parameters**: Two lights, the second one moved to 39.9 cm and to 50 cm from the first
+- **Step-by-Step Procedure**:
+  1. Let the second light begin its sequence.
+  2. Move it to both places.
+- **Expected Result**: The refused move changes nothing. The allowed one puts the light back to its start state.
+- **Automation Status**: Automated, `tests/test_virtual_world.py::test_dragging_follows_the_same_rule` (markers: unit)
+
+### TC-AR-003: A light that starts green turns yellow, red, red and yellow, and green
+
+- **Test ID**: TC-AR-003
+- **Title**: A light that starts green turns yellow, red, red and yellow, and green
+- **Category**: 12. Virtual world and driving
+- **Priority**: Critical
+- **Objective**: Check the sequence and its times.
+- **Preconditions**: Board `white` without pictures. The test moves the car and the clock.
+- **Inputs/Parameters**: 5 random seeds
+- **Step-by-Step Procedure**:
+  1. Wait 3 s without a car that sees the light.
+  2. Report it as seen.
+  3. Note every color and its time.
+- **Expected Result**: Green until it is seen, then 0.1 to 0.5 s, yellow 1 s, red 2 s, red and yellow 1 s, green.
+- **Automation Status**: Automated, `tests/test_virtual_world.py::test_green_light_changes_after_the_car_has_seen_it` (markers: unit)
+
+### TC-AR-004: A light that starts red waits until the car stands up to 10 cm before its line
+
+- **Test ID**: TC-AR-004
+- **Title**: A light that starts red waits until the car stands up to 10 cm before its line
+- **Category**: 12. Virtual world and driving
+- **Priority**: Critical
+- **Objective**: Check that a red light changes for a car that stops a little before the line.
+- **Preconditions**: Board `white` without pictures. The test moves the car and the clock.
+- **Inputs/Parameters**: The car stands 0, 5 and 9.8 cm before the line
+- **Step-by-Step Procedure**:
+  1. Drive there and stop.
+  2. Note every color and its time.
+- **Expected Result**: Red for 2 s after the car stands, red and yellow 1 s, green.
+- **Automation Status**: Automated, `tests/test_virtual_world.py::test_red_light_changes_after_the_car_stands` (markers: unit)
+
+### TC-AR-005: A light disappears when the rear has passed it, and its place is free again
+
+- **Test ID**: TC-AR-005
+- **Title**: A light disappears when the rear has passed it, and its place is free again
+- **Category**: 12. Virtual world and driving
+- **Priority**: High
+- **Objective**: Check when a light goes away.
+- **Preconditions**: Board `white` without pictures. The test moves the car and the clock.
+- **Inputs/Parameters**: A light on the left, the right and both sides
+- **Step-by-Step Procedure**:
+  1. Drive until only the front has passed.
+  2. Drive on by 2 cm.
+  3. Place a new light there.
+- **Expected Result**: The light stays until the rear has passed it. Then its place is free.
+- **Automation Status**: Automated, `tests/test_virtual_world.py::test_light_disappears_behind_the_rear_of_the_car` (markers: unit)
+
+### TC-AR-006: A stuck light keeps its color, also behind the car, until it is repaired
+
+- **Test ID**: TC-AR-006
+- **Title**: A stuck light keeps its color, also behind the car, until it is repaired
+- **Category**: 12. Virtual world and driving
+- **Priority**: High
+- **Objective**: Check the four stuck states and the repair.
+- **Preconditions**: Board `white` without pictures. The test moves the car and the clock.
+- **Inputs/Parameters**: Stuck on green, yellow and red, switched off, for both kinds of light
+- **Step-by-Step Procedure**:
+  1. Break the light and wait 5 s.
+  2. Repair it.
+  3. Break it again and drive past it.
+- **Expected Result**: The color does not change. After the repair the light ends with green. Behind the car it stays, is marked, and can be deleted.
+- **Automation Status**: Automated, `tests/test_virtual_world.py::test_stuck_light_stays_until_it_is_repaired` (markers: unit)
+
+### TC-AR-007: Deleting removes one object only, a pair and a crosswalk with people as a whole
+
+- **Test ID**: TC-AR-007
+- **Title**: Deleting removes one object only, a pair and a crosswalk with people as a whole
+- **Category**: 12. Virtual world and driving
+- **Priority**: High
+- **Objective**: Check that nothing else changes.
+- **Preconditions**: Board `white` without pictures. The test moves the car and the clock.
+- **Inputs/Parameters**: A pair, a crosswalk with four people, another light
+- **Step-by-Step Procedure**:
+  1. Delete the crosswalk twice.
+  2. Delete the pair and place a new one at once.
+  3. Delete all.
+- **Expected Result**: Each time only the chosen object is gone. The second click does nothing.
+- **Automation Status**: Automated, `tests/test_virtual_world.py::test_deleting_changes_no_other_object` (markers: unit)
+
+### TC-AR-008: In all 14 cases people wait until they are seen, cross, and disappear at once
+
+- **Test ID**: TC-AR-008
+- **Title**: In all 14 cases people wait until they are seen, cross, and disappear at once
+- **Category**: 12. Virtual world and driving
+- **Priority**: Critical
+- **Objective**: Check order, times and places of the people.
+- **Preconditions**: Board `white` without pictures. The test moves the car and the clock.
+- **Inputs/Parameters**: All 14 ways to divide 1 to 4 people, together and one by one
+- **Step-by-Step Procedure**:
+  1. Report only the crosswalk as seen.
+  2. Report the people.
+  3. Follow them until the road is free.
+- **Expected Result**: Nobody walks before he is seen. Whoever waits stands at the edge, and whoever arrives is gone at once. One by one only one walks at a time.
+- **Automation Status**: Automated, `tests/test_virtual_world.py::test_people_cross_the_road` (markers: unit)
+
+### TC-AR-009: The car stops for red, yellow, red and yellow, and a light that is off
+
+- **Test ID**: TC-AR-009
+- **Title**: The car stops for red, yellow, red and yellow, and a light that is off
+- **Category**: 12. Virtual world and driving
+- **Priority**: Critical
+- **Objective**: Check the table of the rules for lights.
+- **Preconditions**: A straight lane. The test tells the rules what the car sees.
+- **Inputs/Parameters**: All five colors, with the line where the car has to brake now
+- **Step-by-Step Procedure**:
+  1. Show the light in three frames.
+- **Expected Result**: The car stops for all but green.
+- **Automation Status**: Automated, `tests/test_traffic_rules.py::test_color_decides_at_the_line` (markers: unit)
+
+### TC-AR-010: Someone on or beside a crosswalk stops the car, also too late. An empty one not
+
+- **Test ID**: TC-AR-010
+- **Title**: Someone on or beside a crosswalk stops the car, also too late. An empty one not
+- **Category**: 12. Virtual world and driving
+- **Priority**: Critical
+- **Objective**: Check that people always stop the car.
+- **Preconditions**: A straight lane. The test tells the rules what the car sees.
+- **Inputs/Parameters**: Nobody, someone on the crosswalk, beside it, on both sides; in time, too late, and with the line behind the car
+- **Step-by-Step Procedure**:
+  1. Show the crosswalk in three frames.
+- **Expected Result**: Somebody always stops the car. An empty crosswalk never does.
+- **Automation Status**: Automated, `tests/test_traffic_rules.py::test_people_always_stop_the_car` (markers: unit)
+
+### TC-AR-011: An object counts after 3 frames in a row and is gone after 5 without it
+
+- **Test ID**: TC-AR-011
+- **Title**: An object counts after 3 frames in a row and is gone after 5 without it
+- **Category**: 12. Virtual world and driving
+- **Priority**: High
+- **Objective**: Check that single wrong frames do not matter.
+- **Preconditions**: A straight lane. The test tells the rules what the car sees.
+- **Inputs/Parameters**: A red light in front of a standing car
+- **Step-by-Step Procedure**:
+  1. Show the light in 4 frames.
+  2. Show nothing in 6 frames.
+- **Expected Result**: It counts from the third frame on, and is gone at the fifth empty one.
+- **Automation Status**: Automated, `tests/test_traffic_rules.py::test_object_counts_after_three_frames_and_is_gone_after_five` (markers: unit)
+
+### TC-AR-012: After 10 s at a light that does not change the car reports it and stays
+
+- **Test ID**: TC-AR-012
+- **Title**: After 10 s at a light that does not change the car reports it and stays
+- **Category**: 12. Virtual world and driving
+- **Priority**: High
+- **Objective**: Check the report of a broken light.
+- **Preconditions**: A straight lane. The test tells the rules what the car sees.
+- **Inputs/Parameters**: A light that stays red for 20 s, then red and yellow, then green
+- **Step-by-Step Procedure**:
+  1. Wait 9.8 s.
+  2. Wait 10 s more.
+  3. Change the color.
+- **Expected Result**: One report after 10 s. The car stays, and drives at green.
+- **Automation Status**: Automated, `tests/test_traffic_rules.py::test_unchanged_light_is_reported_once` (markers: unit)
+
+### TC-AR-013: No module that sees or decides imports the virtual world, also not indirectly
+
+- **Test ID**: TC-AR-013
+- **Title**: No module that sees or decides imports the virtual world, also not indirectly
+- **Category**: 12. Virtual world and driving
+- **Priority**: Critical
+- **Objective**: Show that the car cannot know the virtual world.
+- **Preconditions**: The source files
+- **Inputs/Parameters**: Detection, object detection, traffic rules, controller, planner, local map and camera motion
+- **Step-by-Step Procedure**:
+  1. Follow all imports, also indirect ones.
+- **Expected Result**: None reaches the virtual world, its picture, its window or the simulator.
+- **Automation Status**: Automated, `tests/test_traffic_rules.py::test_seeing_and_deciding_never_import_the_virtual_world` (markers: unit)
+
+### TC-AR-014: The car stops before the line from 15 cm on, and follows the rules below that
+
+- **Test ID**: TC-AR-014
+- **Title**: The car stops before the line from 15 cm on, and follows the rules below that
+- **Category**: 12. Virtual world and driving
+- **Priority**: Critical
+- **Objective**: Measure how close an object may appear.
+- **Preconditions**: Closed loop with a controlled clock: simulator, drawing, detection, controller.
+- **Inputs/Parameters**: A light and a person with the stop line 5, 10, 15, 20 and 30 cm ahead of the moving car, and a light 5 cm ahead. 5 runs each, shifted within one frame.
+- **Step-by-Step Procedure**:
+  1. Drive at normal speed.
+  2. Place the object between two frames.
+  3. Note stop, distance and time.
+- **Expected Result**: From 15 cm on the car stops before the line. Below that it stops for people, and passes a light or stops before its line. The table is saved in `output/ar_too_close.csv`.
+- **Automation Status**: Automated, `tests/test_ar_drive.py::test_object_appears_close_to_the_car` (markers: integration)
+
+### TC-AR-015: The car stops for a red light, for people and for a light that turns red
+
+- **Test ID**: TC-AR-015
+- **Title**: The car stops for a red light, for people and for a light that turns red
+- **Category**: 12. Virtual world and driving
+- **Priority**: Critical
+- **Objective**: Check a whole drive.
+- **Preconditions**: Closed loop with a controlled clock: simulator, drawing, detection, controller.
+- **Inputs/Parameters**: Board `white` with a red light, three people and a green light
+- **Step-by-Step Procedure**:
+  1. Drive until everything has disappeared.
+- **Expected Result**: Three stops, each 0 to 10 cm before its line. No wheel leaves the lane, and every object is seen, passed and gone.
+- **Automation Status**: Automated, `tests/test_ar_drive.py::test_drive_past_two_lights_and_people` (markers: integration)
+
+### TC-AR-016: The car stops close enough to a red light in a turn that the light changes
+
+- **Test ID**: TC-AR-016
+- **Title**: The car stops close enough to a red light in a turn that the light changes
+- **Category**: 12. Virtual world and driving
+- **Priority**: High
+- **Objective**: Check the distance to a light behind a bend.
+- **Preconditions**: Closed loop with a controlled clock: simulator, drawing, detection, controller.
+- **Inputs/Parameters**: Seven places in turns on all six boards
+- **Step-by-Step Procedure**:
+  1. Drive toward a red light in a turn.
+- **Expected Result**: The car stands at most 10 cm before and 2 cm behind the line, and the light changes.
+- **Automation Status**: Automated, `tests/test_ar_drive.py::test_light_in_a_turn` (markers: integration)
+
+### TC-AR-017: In all 14 cases, together and one by one, the car waits until the road is free
+
+- **Test ID**: TC-AR-017
+- **Title**: In all 14 cases, together and one by one, the car waits until the road is free
+- **Category**: 12. Virtual world and driving
+- **Priority**: Critical
+- **Objective**: Check that the car never starts too early.
+- **Preconditions**: Closed loop with a controlled clock: simulator, drawing, detection, controller. People walk faster, to make the test shorter.
+- **Inputs/Parameters**: All 14 cases, together and one by one
+- **Step-by-Step Procedure**:
+  1. Let the people appear in front of the car.
+  2. Follow the speed of the car until the crosswalk is gone.
+- **Expected Result**: The car stands as long as somebody walks or waits, and drives on after that.
+- **Automation Status**: Automated, `tests/test_ar_drive.py::test_car_never_starts_while_somebody_is_there` (markers: integration)
+
+### TC-AR-018: The car drives on if its light or its crosswalk is deleted, also while braking
+
+- **Test ID**: TC-AR-018
+- **Title**: The car drives on if its light or its crosswalk is deleted, also while braking
+- **Category**: 12. Virtual world and driving
+- **Priority**: High
+- **Objective**: Check deleting at any moment.
+- **Preconditions**: Closed loop with a controlled clock: simulator, drawing, detection, controller.
+- **Inputs/Parameters**: A light and a crosswalk with people, deleted while the car brakes and while it waits
+- **Step-by-Step Procedure**:
+  1. Delete the object.
+- **Expected Result**: After 1.5 s the car drives at normal speed again.
+- **Automation Status**: Automated, `tests/test_ar_drive.py::test_car_drives_on_after_deleting` (markers: integration)
+
+### TC-AR-019: The car reports a light that does not change, and stays until it is repaired
+
+- **Test ID**: TC-AR-019
+- **Title**: The car reports a light that does not change, and stays until it is repaired
+- **Category**: 12. Virtual world and driving
+- **Priority**: High
+- **Objective**: Check a broken light in the closed loop.
+- **Preconditions**: Closed loop with a controlled clock: simulator, drawing, detection, controller. The report comes after 2 s here.
+- **Inputs/Parameters**: Stuck on red, stuck on yellow, switched off; repaired and deleted
+- **Step-by-Step Procedure**:
+  1. Wait 5 s in front of the light.
+  2. Repair or delete it.
+- **Expected Result**: One report, and the car stays. After the repair it waits for green. After deleting it drives at once.
+- **Automation Status**: Automated, `tests/test_ar_drive.py::test_car_waits_at_a_broken_light` (markers: integration)
+
+### TC-AR-020: After 30 s at a red light the car drives on inside its lane
+
+- **Test ID**: TC-AR-020
+- **Title**: After 30 s at a red light the car drives on inside its lane
+- **Category**: 12. Virtual world and driving
+- **Priority**: Critical
+- **Objective**: Check that the car does not forget the lane.
+- **Preconditions**: Closed loop with a controlled clock: simulator, drawing, detection, controller.
+- **Inputs/Parameters**: A red light for 32 s on a straight of `white` and in a turn of board 5
+- **Step-by-Step Procedure**:
+  1. Wait.
+  2. Delete the light and drive 3.5 s.
+- **Expected Result**: On the straight no wheel leaves the lane, in the narrow turn at most two.
+- **Automation Status**: Automated, `tests/test_ar_drive.py::test_long_wait_does_not_lose_the_lane` (markers: integration)
+
+### TC-AR-021: An object that is in the world but not in the picture changes nothing
+
+- **Test ID**: TC-AR-021
+- **Title**: An object that is in the world but not in the picture changes nothing
+- **Category**: 12. Virtual world and driving
+- **Priority**: Critical
+- **Objective**: Show that only the picture matters.
+- **Preconditions**: Closed loop with a controlled clock: simulator, drawing, detection, controller. The drawing is switched off.
+- **Inputs/Parameters**: A light and four people in the world
+- **Step-by-Step Procedure**:
+  1. Drive 3 s.
+  2. Drive the same way without objects.
+- **Expected Result**: Both drives are equal, and nothing is detected.
+- **Automation Status**: Automated, `tests/test_ar_drive.py::test_object_that_is_not_drawn_causes_no_reaction` (markers: integration)
+
+### TC-AR-022: A run of the mode ar saves the usual files, ar.mp4 and events.csv
+
+- **Test ID**: TC-AR-022
+- **Title**: A run of the mode ar saves the usual files, ar.mp4 and events.csv
+- **Category**: 12. Virtual world and driving
+- **Priority**: High
+- **Objective**: Check the files of a run.
+- **Preconditions**: The real pipeline with its threads. A function takes the place of the window.
+- **Inputs/Parameters**: One light, about 4 s
+- **Step-by-Step Procedure**:
+  1. Run the mode `ar`.
+  2. Read the files.
+- **Expected Result**: All files exist, `ar.mp4` has every processed frame, and `events.csv` has the placed light.
+- **Automation Status**: Automated, `tests/test_ar_drive.py::test_ar_mode_saves_its_files` (markers: integration)

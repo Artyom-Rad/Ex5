@@ -22,6 +22,7 @@ are tested too: we put bugs into the program and check that a test finds them.
 | Steering, state, speed, remembered lines, measured motion | `src/planner.py`, `src/controller.py`, `src/local_map.py`, `src/camera_motion.py`, `src/laps.py` |
 | Packets, stop, threads, video stream, with a fake car | `src/car_link.py`, `src/pipeline.py`, `src/sources.py`, `src/shutdown.py` |
 | Manual driving and the measuring tools, with a fake car | `src/manual.py`, `src/steering_test.py`, `src/latency_test.py` |
+| Virtual objects: world, drawing, detection, rules, map window | `src/virtual_world.py`, `src/ar_view.py`, `src/object_detection.py`, `src/traffic_rules.py`, `src/ar_drive.py`, `src/ar_window.py`, `src/ar_icons.py` |
 | Video replay and its upload window | `src/replay_window.py`, `src/video_files.py`, `src/main.py` |
 
 **Objectives:** find out whether the simulated car drives a full lap in under a minute inside the
@@ -163,6 +164,21 @@ python -m coverage report -m         # the lines that never ran
 | Documents match the tests | Test request | TC-DOC-001 |
 | Overlay on a given video, uploaded by the user | FR-038, assignment line 7 | TC-VID-001 to TC-VID-006 |
 
+The virtual objects are not in the SRS yet. Their requirements come from the task of the user:
+
+| Requirement | Test cases |
+|---|---|
+| The car reacts only to what it sees in the picture | TC-AR-013, TC-AR-021 |
+| Rules for placing and dragging | TC-AR-001, TC-AR-002, TC-MAP-004 to 008 |
+| Colors, times, faults and disappearing of a light | TC-AR-003 to 006, TC-AR-019, TC-SEE-004 |
+| Crosswalks and people in all 14 cases | TC-AR-008, TC-AR-010, TC-AR-017, TC-MAP-003 |
+| The car stops before the line, from 15 cm on | TC-AR-009, TC-AR-014 to 016 |
+| Deleting at any moment | TC-AR-007, TC-AR-018, TC-MAP-010, TC-MAP-011 |
+| A wait does not lose the lane | TC-AR-020 |
+| No false alarms, also in the pictures of the real car | TC-SEE-008, TC-SEE-011, TC-SEE-012 |
+| Map window without text on its buttons | TC-MAP-001 to 012 |
+| Files of a run | TC-AR-022 |
+
 Requirements that have their own test files, outside the numbered test cases:
 
 | Requirement | SRS | Tests |
@@ -194,6 +210,9 @@ Requirements that have their own test files, outside the numbered test cases:
 | Slow or busy computer, a slow disk | Skip frames, never queue them for driving | `test_hardware_limits.py`, `test_recorder.py` |
 | Ctrl+C, again during the stop, or a closed window | The car stops and the run is saved | `test_main.py`, `test_shutdown.py` |
 | A table or a video cannot be written | The other files are still saved | `test_main.py` |
+| A light or a person appears right in front of the car | Stop if possible, always brake for people, never crash | TC-AR-014 |
+| An object is deleted while the car brakes or waits | Drive on | TC-AR-018 |
+| A light never changes | Report it after 10 s and stay | TC-AR-012, TC-AR-019 |
 | An uploaded file is missing, empty, no video, or not 16:9 | A clear message and no empty folder | TC-VID-002, TC-VID-003 |
 | File names with spaces or Hebrew letters | Work as usual | TC-VID-001 |
 

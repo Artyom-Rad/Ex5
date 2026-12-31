@@ -2,8 +2,81 @@
 
 | Report | Tested | Result |
 |---|---|---|
+| [31 December 2026](#virtual-objects-31-december-2026) | The mode `ar` in the simulator, on the same Windows PC | All tests pass. The car obeys what appears 12 cm or more before its front. |
 | [30 December 2026](#final-report-30-december-2026) | The final version, on a Windows PC | All 1196 tests pass, with one known limit on board 1 |
 | [29 December 2026](#first-report-29-december-2026) | Commit `297657e`, on a cloud computer | 67 of 78 test cases passed. The defects were fixed after it. |
+
+# Virtual objects, 31 December 2026
+
+The same computer and versions as in the report of 30 December. The mode `ar` was tested **in the simulator only**.
+
+| Part | Passed | Failed | Skipped |
+|---|---|---|---|
+| Virtual world, rules, seeing objects, map window | 322 | 0 | 0 |
+| Drives with virtual objects | 68 | 0 | 1 |
+| Everything from before, slow set included | 1201 | 0 | 0 |
+| **Together** | **1591** | **0** | **1** |
+
+The skipped case does not exist: a person whose stop line is far behind the car. `simulate --fixed-step` on the
+boards `printed` and `white` for 20 seconds gives the same `frames.csv` as before the change, byte for byte.
+
+## How close an object may appear
+
+TC-AR-014, on a straight of the board `white`, with a controlled clock: 5 runs for each row, shifted within one
+frame. The car drives at about 33 cm/s. A negative distance is behind the line.
+
+| Object | Line ahead of the front | Stopped | Distance to the line at the end | Until the car brakes |
+|---|---|---|---|---|
+| Light | 5 cm | 0 of 5 | Drove on | |
+| Light | 10 cm | 0 of 5 | Drove on, `too late` | |
+| Light | 15 cm | 5 of 5 | 2.6 to 3.5 cm | 0.33 s |
+| Light | 20 cm | 5 of 5 | 2.5 to 3.3 cm | 0.49 s |
+| Light | 30 cm | 5 of 5 | 2.7 to 3.6 cm | 0.79 s |
+| Light 5 cm ahead, its line already behind | -10 cm | 0 of 5 | Drove on | |
+| Person | 5 cm | 5 of 5 | -6.1 to -5.3 cm | 0.29 s |
+| Person | 10 cm | 5 of 5 | -1.1 to -0.3 cm | 0.29 s |
+| Person | 15 cm | 5 of 5 | 2.9 to 3.3 cm | 0.31 s |
+| Person | 20 cm | 5 of 5 | 2.9 to 3.2 cm | 0.47 s |
+| Person | 30 cm | 5 of 5 | 2.9 to 3.4 cm | 0.78 s |
+
+- **The measured limit is 12 cm.** There all runs ended 0.8 to 1.3 cm before the line. At 11 cm a light is passed,
+  and the car stops for a person between 0.2 cm behind and 0.3 cm before the line.
+- From 20 cm on the car sees the object early and brakes only when the line is close. So the time in the
+  last column is not its reaction time there. The reaction itself takes about 0.3 s.
+- In real time this computer needs about 0.22 s from the picture to the command, and the test assumes 0.145 s. That
+  is about 2.5 cm more. The normal mode `simulate` is as slow here.
+
+## Lights in turns
+
+Behind a bend the car has to guess the length of the way to a light. Red lights were placed at 100 places in steps of
+26 or 38 cm on all six boards, as a pair, on the left or on the right. Where the light can be seen in time, the car stood at most 7.7 cm before and 1.6 cm
+behind the line, and in 3 places it was `too late`. Many lights that the map marks with an eye were passed, as
+expected. Most of these drives were made before the reserve before the line grew from 2.5 to 3.5 cm, so now the car
+stands about 1 cm earlier.
+
+## Bugs on purpose
+
+13 bugs were put into a temporary copy. 11 were caught, and 2 were missed: a picture with the newest objects instead of
+those at the capture, and a memory of the lines that goes on aging while the car waits. Both got a new test that
+catches them. One more change was left out, because it had no effect.
+
+## Defects that the tests and the review found
+
+| Defect | Fixed by |
+|---|---|
+| Behind a bend the car stopped up to 24 cm too early, and a red light then never changed | The direction of a turned light is measured, and a car that stopped too early drives closer |
+| A deleted light was remembered if one of its poles stood outside the picture, and the car waited forever | A pair disappears as one object |
+| In a wait of 14 s the estimated place moved by 3.6 cm | Measured motion is ignored while the car waits |
+| One crosswalk was sometimes found as two | Finer view of the ground |
+| People could not join a crosswalk at a light | The crosswalk is looked for first |
+| A light that was repaired from "stuck on green" never changed again | It counts as not seen yet |
+| People at another lane could stop the car, or walk before it came | Only what stands at the own lane counts |
+
+## Not tested
+
+- The real car. That is phase 2.
+- Colors under real light. The race videos show only that nothing in them is taken for an object.
+- A run of several hours. For each frame only small data is kept, but it does add up.
 
 # Final report, 30 December 2026
 
