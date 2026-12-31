@@ -22,6 +22,7 @@ are tested too: we put bugs into the program and check that a test finds them.
 | Steering, state, speed, remembered lines, measured motion | `src/planner.py`, `src/controller.py`, `src/local_map.py`, `src/camera_motion.py`, `src/laps.py` |
 | Packets, stop, threads, video stream, with a fake car | `src/car_link.py`, `src/pipeline.py`, `src/sources.py`, `src/shutdown.py` |
 | Manual driving and the measuring tools, with a fake car | `src/manual.py`, `src/steering_test.py`, `src/latency_test.py` |
+| Finding the real car on the board | `src/localizer.py`, `src/ar_drive.py` |
 | Virtual objects: world, drawing, detection, rules, map window | `src/virtual_world.py`, `src/ar_view.py`, `src/object_detection.py`, `src/traffic_rules.py`, `src/ar_drive.py`, `src/ar_window.py`, `src/ar_icons.py` |
 | Video replay and its upload window | `src/replay_window.py`, `src/video_files.py`, `src/main.py` |
 
@@ -178,6 +179,9 @@ The virtual objects are not in the SRS yet. Their requirements come from the tas
 | No false alarms, also in the pictures of the real car | TC-SEE-008, TC-SEE-011, TC-SEE-012 |
 | Map window without text on its buttons | TC-MAP-001 to 012 |
 | Files of a run | TC-AR-022 |
+| The place of the real car is right, also in the recorded races | TC-LOC-001, TC-LOC-005 |
+| The car stops if its place is not sure | TC-LOC-002, TC-LOC-003, TC-LOC-006, TC-LOC-008 |
+| `drive --ar` is a dry run without `--send` | TC-LOC-007 |
 
 Requirements that have their own test files, outside the numbered test cases:
 
@@ -212,6 +216,7 @@ Requirements that have their own test files, outside the numbered test cases:
 | A table or a video cannot be written | The other files are still saved | `test_main.py` |
 | A light or a person appears right in front of the car | Stop if possible, always brake for people, never crash | TC-AR-014 |
 | An object is deleted while the car brakes or waits | Drive on | TC-AR-018 |
+| The car is lifted, or put somewhere else | Stop, ask for its place, forget the old lines | TC-LOC-003, TC-LOC-006, TC-LOC-008 |
 | A light never changes | Report it after 10 s and stay | TC-AR-012, TC-AR-019 |
 | An uploaded file is missing, empty, no video, or not 16:9 | A clear message and no empty folder | TC-VID-002, TC-VID-003 |
 | File names with spaces or Hebrew letters | Work as usual | TC-VID-001 |

@@ -96,6 +96,37 @@ The team hands in the three recorded races as the recorded demo. For a live one:
 - [ ] Somebody films the demo.
 - [ ] Plan B without a car: the simulator, and `python src/main.py drive --video videos/7.mp4`
 
+## 6. Virtual objects in front of the real car
+
+Tested so far only in the simulator and on the recordings of the races. **You run the car.** Do the steps in this
+order, and stop at the first one that fails.
+
+- [ ] Without a car: `python src/main.py drive --ar --board white --video races/race2_long_white_board/original.mp4`
+      Click where the car stands: on the upper straight, its front about 54 cm along the lane. Place a crosswalk. It has
+      to lie on the road, and at the same place in every lap.
+- [ ] Close all other programs. Finding the place needs more computing time than a normal drive.
+- [ ] Dry run with the camera: put the car on the board and run `python src/main.py drive --ar --board white`. Click on
+      the map where its front stands. The car on the map has to stand where the real one stands. Place a light 30 cm
+      ahead and look at the picture: does it stand beside the border?
+- [ ] Push the car slowly along the lane by hand. The car on the map follows. A click may be needed again: without
+      commands the place is less exact.
+- [ ] Look at `summary.txt`. The p95 of vision and command together plus `VIDEO_DELAY` must be below
+      `FRESHNESS_WINDOW` (0.3 s), or the car will stop and go.
+- [ ] One person stands next to the car. First drive, without objects:
+      `python src/main.py drive --ar --board white --send --seconds 20`
+      **The car drives off right after your click on the map.** Any key stops it.
+- [ ] Look into `events.csv`. Short pairs of `place lost` and `place found` are normal: about 1 to 4 in 40 seconds in the
+      recordings. If they last long, see the table below.
+- [ ] Second drive: place a light that starts red, at least 40 cm ahead on a straight. Then people. Then a light that
+      starts green.
+- [ ] Never lift the car while it could drive: stop the program first. After lifting it, click again where it stands.
+
+| What you measure | Result |
+|---|---|
+| Distance to the stop line in 5 stops, with a ruler | ____ ____ ____ ____ ____ |
+| Shortest distance at which it still stopped | ____ |
+| Vision p50 / p95 | ____ / ____ |
+
 ## If something goes wrong
 
 | Problem | Try |
@@ -104,6 +135,9 @@ The team hands in the three recorded races as the recorded demo. For a live one:
 | The car does not drive, and `summary.txt` shows many frames without a command | `FRESHNESS_WINDOW` is too small, or the video is slow |
 | It reacts late, or cuts corners | Measure `VIDEO_DELAY` again. Lower the turn speed. |
 | It swings from side to side | Raise `PLAN_CHANGE_WEIGHT` from 0.25 to 0.5 |
+| The car does not start after the click on the map | The place is not sure. Click more exactly, or put the car on another straight. Is it the right `--board`? |
+| `place lost` again and again | Close other programs. Does the board lie flat? Its file in `src/tracks/` was traced from a photo. |
+| Objects stand beside their place | Measure `CAMERA_FORWARD`, the last assumed value of the camera |
 | It loses the line | Look at `overlay.mp4`. Change the light before the color rules. |
 
 After the races, copy the run folders to `races/`, and write the results into

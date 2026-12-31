@@ -107,8 +107,8 @@ and speed. The software has to:
 - Steering, recovery, speed control and lap counting.
 - A simulator with six boards: four from the pictures in `Race Ex4.docx`, board 5 and a printed board.
 - A window to upload a video and get it back with the overlay.
-- A live map with virtual traffic lights, crosswalks and people, for the simulated car. The car
-  reacts to them only by what it sees in its picture.
+- A live map with virtual traffic lights, crosswalks and people, for the simulated car and for the
+  real one. The car reacts to them only by what it sees in its picture.
 - For each run: original video, overlay video, frame CSV and turns CSV, plus
   line visibility and a latency report.
 - A fixed benchmark for the simulator and for real videos.
@@ -121,7 +121,6 @@ and speed. The software has to:
 
 - AI models, reinforcement learning or any other model training.
 - Depth estimation, detection of real obstacles and mapping for finding the way home.
-- Virtual objects for the real car. They need its position on the board, which it does not report.
 - Reverse in autonomous driving.
 - Support for other car models, and changes to the car's hardware or firmware.
 
@@ -287,11 +286,33 @@ happened to the objects. Its distance is from the front of the car to the stop l
 
 **Limits:**
 
-- It works with the simulated car only.
+- With the real car it was tested only on recordings and in the simulator, see below.
 - In tests with a controlled clock, an object whose stop line appears 15 cm ahead was always obeyed. On a slow
   computer the reaction takes longer.
 - In sharp turns the car cannot see where the lane goes. It then stops up to about 8 cm before the line or 2 cm
   behind it, and some lights are visible only when it is too late.
+
+### With the real car
+
+```powershell
+python src/main.py drive --ar --board white                 # dry run, nothing is sent
+python src/main.py drive --ar --board white --send          # really drives the car
+python src/main.py drive --ar --board white --video races/race2_long_white_board/original.mp4
+```
+
+The real car does not report where it is, so the program finds out: it compares the lines in the picture with
+the lines of the board. For that it needs a start. **First click on the map where the front of the car
+stands**, as exactly as you can. The dashes on the map help. With `--send` the car drives off right after that
+click.
+
+- If the program is not sure where the car is, the car stops, and drives on by itself as soon as it is sure
+  again. The window and `events.csv` say so (`place lost`, `place found`).
+- After 2 seconds without a sure place it asks for a new click. Clicks in the first second after the question
+  are ignored, so that a click for an object does not become the new start.
+- With `--video` a still picture waits for your click. The car in a recording drives on whatever is commanded.
+- The orange part of the map is longer here, about 17 cm, because finding the place takes time. This number is
+  calculated and not measured with the real car.
+- `--seconds` works as in `drive`, 60 by default, and begins when the place is known.
 
 ## Drive the real car
 

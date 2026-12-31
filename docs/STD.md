@@ -26,6 +26,7 @@ the results are in [test-report.md](test-report.md).
 | 10. Seeing virtual objects | TC-SEE-001 to TC-SEE-012 |
 | 11. Map window | TC-MAP-001 to TC-MAP-012 |
 | 12. Virtual world and driving | TC-AR-001 to TC-AR-022 |
+| 13. Place of the real car | TC-LOC-001 to TC-LOC-008 |
 
 ## 1. Unit and sanity
 
@@ -1996,3 +1997,133 @@ the results are in [test-report.md](test-report.md).
   2. Read the files.
 - **Expected Result**: All files exist, `ar.mp4` has every processed frame, and `events.csv` has the placed light.
 - **Automation Status**: Automated, `tests/test_ar_drive.py::test_ar_mode_saves_its_files` (markers: integration)
+
+## 13. Place of the real car
+
+### TC-LOC-001: The place is right within 2 cm, also after a click that was some cm wrong
+
+- **Test ID**: TC-LOC-001
+- **Title**: The place is right within 2 cm, also after a click that was some cm wrong
+- **Category**: 13. Place of the real car
+- **Priority**: Critical
+- **Objective**: Compare the calculated place with the true one.
+- **Preconditions**: The simulated car plays the real one. The program sees its pictures after the video delay.
+- **Inputs/Parameters**: Boards `white`, `printed`, `5` and `2`, clicks 2 to 4 cm beside the true start
+- **Step-by-Step Procedure**:
+  1. Click.
+  2. Drive 5 s.
+  3. Compare the places after 2 s.
+- **Expected Result**: Never more than 2 cm away, with a median below 0.6 cm.
+- **Automation Status**: Automated, `tests/test_localizer.py::test_place_is_right_while_the_car_drives` (markers: integration)
+
+### TC-LOC-002: Without a click on the map the car waits and asks for it
+
+- **Test ID**: TC-LOC-002
+- **Title**: Without a click on the map the car waits and asks for it
+- **Category**: 13. Place of the real car
+- **Priority**: Critical
+- **Objective**: Show that the car does not start by itself.
+- **Preconditions**: The simulated car plays the real one. The program sees its pictures after the video delay.
+- **Inputs/Parameters**: No click for one second, then one at the right place
+- **Step-by-Step Procedure**:
+  1. Wait.
+  2. Click.
+  3. Drive 1 s.
+- **Expected Result**: The car stands in the state `WAIT` and the program asks for the place. After the click it drives.
+- **Automation Status**: Automated, `tests/test_localizer.py::test_car_does_not_drive_before_its_place_is_known` (markers: integration)
+
+### TC-LOC-003: After a click at a wrong place the car stops at the next turn at the latest
+
+- **Test ID**: TC-LOC-003
+- **Title**: After a click at a wrong place the car stops at the next turn at the latest
+- **Category**: 13. Place of the real car
+- **Priority**: Critical
+- **Objective**: Show that a wrong click ends in a stop.
+- **Preconditions**: The simulated car plays the real one. The program sees its pictures after the video delay.
+- **Inputs/Parameters**: A click at another side of the board
+- **Step-by-Step Procedure**:
+  1. Click.
+  2. Drive up to 4 s and wait.
+  3. Click at the right place.
+- **Expected Result**: The car stands and asks again. After the right click it drives.
+- **Automation Status**: Automated, `tests/test_localizer.py::test_car_stops_if_it_is_somewhere_else` (markers: integration)
+
+### TC-LOC-004: With the calculated place the car obeys objects as with the true one
+
+- **Test ID**: TC-LOC-004
+- **Title**: With the calculated place the car obeys objects as with the true one
+- **Category**: 13. Place of the real car
+- **Priority**: High
+- **Objective**: Check the whole chain with a calculated place.
+- **Preconditions**: The simulated car plays the real one. The program sees its pictures after the video delay.
+- **Inputs/Parameters**: A red light and two people
+- **Step-by-Step Procedure**:
+  1. Place both.
+  2. Drive until they are gone.
+- **Expected Result**: One stop at each, 2 cm behind to 10 cm before the line.
+- **Automation Status**: Automated, `tests/test_localizer.py::test_located_car_obeys_a_light_and_people` (markers: integration)
+
+### TC-LOC-005: In the races of the real car the laps are right, and fixed objects stay in place
+
+- **Test ID**: TC-LOC-005
+- **Title**: In the races of the real car the laps are right, and fixed objects stay in place
+- **Category**: 13. Place of the real car
+- **Priority**: Critical
+- **Objective**: Check the place with pictures of the real car.
+- **Preconditions**: The three recorded races with their commands and times
+- **Inputs/Parameters**: Eight fixed places around each board
+- **Step-by-Step Procedure**:
+  1. Follow the car through the whole race.
+  2. Count its laps.
+  3. Compare the lines around each fixed place with the lines in the picture.
+- **Expected Result**: 6, 5 and 5 full laps, as on the videos of the phone. Less than 5 percent unsure pictures. The lines are off by less than 1 cm in the median.
+- **Automation Status**: Automated, `tests/test_localizer.py::test_place_in_the_recorded_races` (markers: integration)
+
+### TC-LOC-006: While the place is unsure the car stands, and no object disappears silently
+
+- **Test ID**: TC-LOC-006
+- **Title**: While the place is unsure the car stands, and no object disappears silently
+- **Category**: 13. Place of the real car
+- **Priority**: Critical
+- **Objective**: Show that an unsure place is safe.
+- **Preconditions**: The simulated car plays the real one. The program sees its pictures after the video delay. The limit of the spread is set to 0 for some time.
+- **Inputs/Parameters**: An empty crosswalk ahead
+- **Step-by-Step Procedure**:
+  1. Make the place unsure.
+  2. Wait 3 s.
+  3. Allow the place again.
+  4. Click.
+- **Expected Result**: The car stands, the crosswalk is still drawn, and after 2 s only a click helps. The events are logged.
+- **Automation Status**: Automated, `tests/test_located_car.py::test_unsure_place_stops_the_car_and_keeps_the_objects` (markers: integration)
+
+### TC-LOC-007: drive --ar works on the video of a race, finds the car and sends nothing
+
+- **Test ID**: TC-LOC-007
+- **Title**: drive --ar works on the video of a race, finds the car and sends nothing
+- **Category**: 13. Place of the real car
+- **Priority**: Critical
+- **Objective**: Check the command line with a recording.
+- **Preconditions**: The video of race 2. A function takes the place of the window.
+- **Inputs/Parameters**: `drive --ar --board white --video ...`
+- **Step-by-Step Procedure**:
+  1. Show the start.
+  2. Follow the car for 6 s.
+  3. Place a light and end the run.
+- **Expected Result**: The car on the map drives, all files are saved, and nothing is sent.
+- **Automation Status**: Automated, `tests/test_located_car.py::test_drive_with_objects_on_a_recorded_race` (markers: integration)
+
+### TC-LOC-008: A car that is put back elsewhere does not steer by lines from its old place
+
+- **Test ID**: TC-LOC-008
+- **Title**: A car that is put back elsewhere does not steer by lines from its old place
+- **Category**: 13. Place of the real car
+- **Priority**: Critical
+- **Objective**: Show that a car that is put elsewhere forgets the old lines.
+- **Preconditions**: The simulated car plays the real one. The program sees its pictures after the video delay.
+- **Inputs/Parameters**: From the upper straight to another part of board 5
+- **Step-by-Step Procedure**:
+  1. Let the car see its first place.
+  2. Move it by hand.
+  3. Click at the new place.
+- **Expected Result**: It drives, with at most two wheels outside the lane.
+- **Automation Status**: Automated, `tests/test_located_car.py::test_car_that_was_moved_by_hand_forgets_its_old_lines` (markers: integration)

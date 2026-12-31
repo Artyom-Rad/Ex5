@@ -2,13 +2,85 @@
 
 | Report | Tested | Result |
 |---|---|---|
+| [31 December 2026, second part](#virtual-objects-for-the-real-car-31-december-2026) | `drive --ar`, on recordings and in the simulator. **Not with the real car.** | All tests pass. The place is right in all three races. |
 | [31 December 2026](#virtual-objects-31-december-2026) | The mode `ar` in the simulator, on the same Windows PC | All tests pass. The car obeys what appears 12 cm or more before its front. |
 | [30 December 2026](#final-report-30-december-2026) | The final version, on a Windows PC | All 1196 tests pass, with one known limit on board 1 |
 | [29 December 2026](#first-report-29-december-2026) | Commit `297657e`, on a cloud computer | 67 of 78 test cases passed. The defects were fixed after it. |
 
+# Virtual objects for the real car, 31 December 2026
+
+`drive --ar` was tested with the recordings of the three races and in the simulator. **The real car has not driven with
+it yet.** The steps for that are in [race-day.md](race-day.md), part 6. A recorded car cannot react: whether the real car
+stops at the right place is known only from the simulator.
+
+| Part | Passed | Failed | Skipped |
+|---|---|---|---|
+| Finding the car, driving with a calculated place | 33 | 0 | 0 |
+| Virtual objects, as in the report below | 391 | 0 | 1 |
+| Everything else, slow set included | 1195 | 0 | 7 |
+| **Together** | **1619** | **0** | **8** |
+
+7 of the skipped cases need files that are not in this repository: two test videos in `videos/`, and the reference
+repository `my-car-control/`. The other one does not exist, see below. The fixed runs of `simulate` still give the same
+`frames.csv`, byte for byte.
+
+## The place in the recorded races
+
+TC-LOC-005: the localizer gets every picture of a race, with the commands and times of the race.
+
+| Race | Full laps on the phone video | Laps by the place | Unsure pictures | Lines around fixed objects off by, median / 95% |
+|---|---|---|---|---|
+| 1, printed | 6 | 6.36 | 8 of 1480 | 0.50 / 1.25 cm |
+| 2, long white | 5 | 5.12 | 3 of 1479 | 0.25 / 0.70 cm |
+| 3, pink board 5 | 5 | 5.50 | 3 of 1480 | 0.25 / 0.55 cm |
+
+The laps by the place count from the first picture, so they are a little more than the full laps. An object is drawn at
+its place on the board. So it stays in place if the lines of the board around it lie where the camera sees them. That is
+what the last column measures, at eight places around each board.
+
+In the simulator, where the truth is known, the place was within 1.1 cm two seconds after the start, mostly
+within 0.3 cm.
+
+## In real time
+
+The races were played in the real program with its window, at the speed of the race, for 45 seconds each. Pictures were
+skipped, because vision takes about 0.065 s with virtual objects and 0.026 s without.
+
+| Race | The place was unsure | For how long |
+|---|---|---|
+| 1, printed | Once | 0.1 s |
+| 2, long white | 4 times | 0.2 to 0.4 s |
+| 3, pink board 5 | Once | 0.5 s |
+
+At each of these moments the real car would stop for a short time. The two delays together, with the measured 0.125 s
+of the video, are close to the limit of 0.3 s. **This is the largest risk of the first real drive.**
+
+## Bugs on purpose
+
+12 bugs were put into a copy. 10 were caught, and 2 were missed, one of them serious: the controller did not hear that
+the place was unknown. The test had stopped for a light instead. Both tests were made stronger, and now all 12 are caught.
+
+## Defects that the review and the tests found before any real drive
+
+| Defect | Fixed by |
+|---|---|
+| A lost car that was lifted saw no lines, and took that for a perfect fit. Back on the board it would have driven off. | Pictures without lines change nothing, and a lost car needs a new click |
+| A click was believed at once, also a wrong one | Three sure pictures in a row are needed first |
+| A click for an object could become the new start | Clicks in the first second after the question are ignored |
+| A car that was put elsewhere would have used lines from its old place | They get older while the place is unknown |
+| `drive --board white --send` without `--ar` would have driven off at once | It is refused |
+| A standing car seemed to move by up to 7 cm in 30 s | Measured motion is ignored while it stands |
+
+## Limits
+
+- The user has to click within about 3 cm of the front of the car. In 16 drives with an error of 4 or 5 cm the car
+  needed a new click twice, and once it stood for some seconds. After a click at a wrong place that looks the same, it can drive until the next turn.
+- Only the six boards of `src/tracks/` work, and a board has to lie flat.
+- `CAMERA_FORWARD` is still assumed. An error moves all objects by the same distance along the lane.
+
 # Virtual objects, 31 December 2026
 
-The same computer and versions as in the report of 30 December. The mode `ar` was tested **in the simulator only**.
+The same computer and versions as in the report of 30 December. This part is about the mode `ar`, which uses the simulator.
 
 | Part | Passed | Failed | Skipped |
 |---|---|---|---|
@@ -74,7 +146,7 @@ catches them. One more change was left out, because it had no effect.
 
 ## Not tested
 
-- The real car. That is phase 2.
+- The real car, see the report above.
 - Colors under real light. The race videos show only that nothing in them is taken for an object.
 - A run of several hours. For each frame only small data is kept, but it does add up.
 

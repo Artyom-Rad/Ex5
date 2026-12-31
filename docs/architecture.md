@@ -67,7 +67,8 @@ flowchart LR
 | `ar_view.py` | Draws them into the camera picture, where the camera would see them |
 | `object_detection.py` | Finds them again in the picture, by color, size and place |
 | `traffic_rules.py` | Remembers what was seen and decides: stop or go |
-| `ar_drive.py` | Connects these parts with the simulator and the pipeline |
+| `localizer.py` | Finds the real car on the board, by the lines that it sees |
+| `ar_drive.py` | Connects these parts with the pipeline and with the simulated or the real car |
 | `ar_window.py`, `ar_icons.py` | The map with its buttons |
 | **Tools** | |
 | `replay_window.py` | The window with the upload button |
@@ -152,6 +153,7 @@ because every wait is longer than the 1.8 s for which lines are remembered.
 |---|---|---|---|---|
 | `simulate` | Simulator | The same | Simulated car | Real, or simulated with `--fixed-step` |
 | `ar` | Simulator, and virtual objects drawn into the picture | The same, and the objects | Simulated car | Real |
+| `drive --ar` | Car camera, or a file with `--video`, and virtual objects drawn into the picture | The same, and the objects | Real car, only with `--send` | Real |
 | `drive --send` | Car camera | The same | Real car | Real |
 | `drive` | Car camera, or a file with `--video` | The same. With a file, without memory of old lines. | Printed only | Real |
 | `video` | Video file, every frame | The same, without memory of old lines | Overlay and CSV | Time in the video |
@@ -195,6 +197,21 @@ a pair, and the lane goes through the middle between them.
 
 **When it brakes.** The rules calculate where the car will be when the command takes effect, 2.3 cm for braking,
 and a reserve of 3.5 cm. The stop comes out of `Controller.decide`, so the motion estimate knows about it.
+
+**Where the real car is.** The simulator knows the place of its car. For the real one `localizer.py` finds it
+with a particle filter:
+
+1. The user clicks where the car stands. 600 guesses are spread around this place.
+2. For each picture all guesses move as the car moved, by the commands and by the camera, each with another
+   small random error.
+3. Each guess says where on the board the visible borders and dashes would lie. Guesses that put them on the
+   lines of the board are copied, and the others are dropped.
+4. The mean of the guesses is the place. The car may drive if they are close together (3 cm), if the lines fit,
+   and if both were so in 3 pictures in a row. The controller hears only yes or no, never the place itself.
+
+If the place is not known, `Controller.decide` gives a stop in the state `WAIT`. Unlike in front of a red light,
+the remembered lines get older then, because somebody may lift the car. Pictures without any line change nothing:
+they neither prove a place nor disprove it.
 
 **Threads.** The window runs in the main thread. The world has a lock, and its objects are never changed but
 replaced, so a picture can be drawn from an older state without holding the lock.
