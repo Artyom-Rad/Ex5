@@ -87,6 +87,19 @@ def write_turns(path: Path, turns: list, start: float) -> None:
     ))
 
 
+def write_events(path: Path, events: list, start: float) -> None:
+    """One row for everything that happened to a virtual object. start is the first frame.
+
+    The distance is measured from the front of the car to the stop line. It is negative if the
+    line is behind the car, and empty if the event belongs to no object.
+    """
+    write_table(path, ("time", "event", "object", "distance_cm"), (
+        (f"{event.moment - start:.3f}", event.name, event.object_name,
+         "" if event.distance is None else f"{event.distance:.1f}")
+        for event in events
+    ))
+
+
 def write_timing(path: Path, results: list, start: float) -> None:
     """The run log: when each stage finished with each processed frame, in seconds."""
     header = ("frame", "captured", "received", "processed", "dispatched", "dashed_line")

@@ -9,13 +9,14 @@ import time
 from datetime import datetime
 from functools import partial
 from pathlib import Path
-from typing import Callable, Union
+from typing import Callable, Optional, Union
 
 import cv2
 import numpy as np
 
 import config
 import reports
+from ar_drive import ArDrive, ArSimulator
 from benchmark import FixedStepRun, SimulatedClock, drive_in_fixed_steps, run_benchmark
 from car_link import CarLink, DryRunLink, UdpLink
 from controller import Controller
@@ -55,6 +56,11 @@ def parse_arguments() -> argparse.Namespace:
         "--fixed-step", action="store_true",
         help="use a simulated clock, so that equal runs give equal commands (no window)")
     simulate_mode.set_defaults(run=simulate)
+
+    ar_mode = modes.add_parser(
+        "ar", help="place virtual traffic lights and pedestrians in front of the simulated car")
+    ar_mode.add_argument("--board", choices=available_tracks(), default="white")
+    ar_mode.set_defaults(run=drive_with_objects)
 
     drive_mode = modes.add_parser(
         "drive", help="drive the real car by its camera (dry run unless --send is given)")
@@ -152,7 +158,7 @@ def save_metadata(run_folder: Path, arguments: argparse.Namespace, frame_rate: f
         "opencv": cv2.__version__,
         "numpy": np.__version__,
     })
-    if arguments.mode == "simulate":
+    if arguments.mode in ("simulate", "ar"):
         settings["noise_seed"] = config.NOISE_SEED
     (run_folder / "metadata.json").write_text(json.dumps(settings, indent=2) + "\n",
                                               encoding="utf-8")
@@ -227,6 +233,60 @@ def simulate_in_fixed_steps(arguments: argparse.Namespace, track: Track) -> None
         finally:
             save_run(run_folder, recorder, run, controller, simulator_lines(simulator),
                      is_simulated=True)
+
+
+def drive_with_objects(arguments: argparse.Namespace) -> None:
+    """Drive the simulated car among virtual objects that the user places on a map."""
+    # Imported here for the same reason as the replay window.
+    from ar_window import show_ar_window
+    warm_up()
+    track = load_track(arguments.board)
+    run_folder = create_run_folder(f"ar_{track.name}")
+    save_metadata(run_folder, arguments, config.FRAME_RATE)
+    simulator, controller = ArSimulator(track), Controller()
+    detector, overlay = LineDetector(), Overlay()
+    recorder = VideoRecorder(run_folder / "original.mp4", config.FRAME_RATE)
+    ar_recorder = VideoRecorder(run_folder / "ar.mp4", config.FRAME_RATE)
+    drive = ArDrive(simulator, controller, ar_recorder.add)
+    pipeline = Pipeline(simulator, detector.detect, drive.decide, simulator, recorder.add,
+                        used_detection=lambda: controller.used_detection.for_report(),
+                        add_objects=drive.add_objects)
+
+    with stop_request() as stop_requested:
+        def look() -> Optional[tuple]:
+            """The newest picture and a line of text, or None if the run is over."""
+            if stop_requested.is_set() or not pipeline.is_running:
+                return None
+            text = ("Suspected fault: the light does not change"
+                    if controller.traffic.suspects_fault else f"State: {controller.state.value}")
+            if pipeline.newest_view is None:
+                return None, text
+            frame, detection = pipeline.newest_view
+            return overlay.draw(frame.image, detection, pipeline.last_command), text
+
+        pipeline.start()
+        try:
+            show_ar_window(track, simulator, look)
+        finally:
+            pipeline.stop()
+            try:
+                save_objects(run_folder, ar_recorder, recorder, simulator)
+            finally:
+                save_run(run_folder, recorder, pipeline, controller, simulator_lines(simulator),
+                         is_simulated=True)
+    if pipeline.error is not None:
+        raise pipeline.error
+
+
+def save_objects(run_folder: Path, ar_recorder: VideoRecorder, recorder: VideoRecorder,
+                 simulator: ArSimulator) -> None:
+    """Save what happened to the virtual objects, and the pictures in which the car saw them."""
+    run_start = recorder.frames[0].captured_at if recorder.frames else 0.0
+    try:
+        reports.write_events(run_folder / "events.csv", simulator.world.events, run_start)
+    finally:
+        ar_recorder.close()
+    correct_frame_rate(run_folder / "ar.mp4", ar_recorder.frames)
 
 
 def drive_car(arguments: argparse.Namespace) -> None:
@@ -341,14 +401,20 @@ def save_run(run_folder: Path, recorder: VideoRecorder, pipeline: Union[Pipeline
     # A slow computer takes fewer pictures in the simulator. The video of the real car is
     # never written again, because that costs some quality.
     try:
-        true_rate = reports.true_frame_rate(recorder.frames, config.FRAME_RATE)
-        if is_simulated and abs(true_rate / config.FRAME_RATE - 1) > config.FRAME_RATE_ERROR_MAX:
-            change_frame_rate(run_folder / "original.mp4", true_rate)
+        if is_simulated:
+            correct_frame_rate(run_folder / "original.mp4", recorder.frames)
     finally:
         if recorder.frames:
             reports.write_overlay_video(run_folder / "original.mp4", run_folder / "overlay.mp4",
                                         frame_reports)
     print(f"Saved in {run_folder}")
+
+
+def correct_frame_rate(path: Path, frames: list) -> None:
+    """Let a video play at the rate at which its frames were really taken."""
+    true_rate = reports.true_frame_rate(frames, config.FRAME_RATE)
+    if abs(true_rate / config.FRAME_RATE - 1) > config.FRAME_RATE_ERROR_MAX:
+        change_frame_rate(path, true_rate)
 
 
 def save_tables(run_folder: Path, recorder: VideoRecorder,
