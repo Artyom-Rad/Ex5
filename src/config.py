@@ -377,6 +377,7 @@ DISAPPEAR_AFTER = 5.0       # for the option to disappear some time after the ca
 LANE_SAMPLE_STEP = 0.5      # the borders are measured at every such place, in cm
 LANE_DIRECTION_LENGTH = 6.0  # the direction of the hand-drawn lane is a mean over these cm
 AR_SEED = 1
+AR_VIEW_DISTANCE = 100.0    # objects farther than this from the camera are not drawn, in cm
 AR_SCENES_KEPT = 60         # 2 seconds of pictures, more than any delay
 
 # --- Seeing virtual objects -------------------------------------------------------
@@ -423,11 +424,64 @@ SUSPECTED_FAULT_TIME = 10.0  # in front of a light that does not change
 PERSON_UNSEEN_TIME = 5.0    # longer than anyone needs to cross. Only for people beside a car that
                             # stopped so late that they are outside its picture.
 VISION_TIME = 0.02          # for one frame, used to show where the car can no longer stop
+# The same for the real car, for which the place has to be found too. Measured with the video of a
+# race on an old laptop, where vision takes about 0.07 s, and so every second frame is skipped.
+LOCATED_VISION_TIME = 0.07
+LOCATED_FRAME_RATE = 13.0
 
 # --- Window of the virtual objects ----------------------------------------------------
 AR_MAP_SIZE = (640, 420)    # the board is made as large as fits, in pixels
 AR_MAP_MARGIN = 4.0         # around the board, because a light can stand beside it, in cm
+AR_PAUSE_BEFORE_START = 1.0  # clicks are ignored for this time after the car has lost its place, or
+                            # a click for an object could become its new start, in seconds
 AR_REFRESH_MS = 60          # a faster window would take computing time from the driving
+
+# --- Place on the board -----------------------------------------------------------------
+# For virtual objects in front of the real car, see localizer.py. Tuned on the recordings of the
+# three races. Lengths in cm, angles in radians.
+PLACE_GUESSES = 600
+PLACE_SEED = 1
+PLACE_START_ERROR = 2.0     # along the lane, of the place that the user shows on the map. A
+                            # standing car on a straight sees too little to correct a larger one.
+PLACE_START_BESIDE = 1.0    # the same to the side
+PLACE_START_TURNED = 0.12   # and of the direction in which the car stands
+PLACE_START_MISFIT = 6.0    # a new start counts as bad until a few pictures agree with it
+PLACE_SURE_PICTURES = 3     # so many sure pictures in a row before the car may drive. In them the
+                            # objects are already drawn, so it sees a red light before it starts.
+PLACE_SPREAD_MAX = 3.0      # with a larger spread the car stops. A good place has 1 to 2.
+PLACE_MISFIT_MAX = 3.0      # also if the lines do not fit. A good place has about 0.3, a wrong one 6.
+PLACE_MISFIT_GAIN = 0.2     # one bad picture must not stop the car
+PLACE_LOST_TIME = 2.0       # after this many unsure seconds the user has to show the place again
+# Random errors of the motion, for each cm that the car moves between two pictures.
+PLACE_SPEED_ERROR = 0.3     # part of the distance
+PLACE_AHEAD_ERROR = 0.3
+PLACE_SIDE_ERROR = 0.25
+PLACE_TURN_ERROR = 0.035
+PLACE_CM_FOR_TURN = 7.0     # turning by one radian counts as moving by so many cm
+# If the commands are not known, only the camera tells the speed. It goes to the measured one by
+# this part, and without a measurement slowly to a usual speed.
+PLACE_SEEN_SPEED_GAIN = 0.5
+PLACE_USUAL_SPEED = 27.0    # cm per second, the mean of the races
+PLACE_USUAL_SPEED_GAIN = 0.1
+PLACE_REST = 0.05           # a standing car counts as moving by so much
+PLACE_LONGEST_STEP = 3.0    # after a longer way the errors do not grow any more
+# How the visible lines are compared with the board.
+PLACE_VIEW = 30.0           # farther lines are not exact enough
+PLACE_BORDER_POINTS = 60
+PLACE_DASH_POINTS = 6       # on each dash
+PLACE_DASH_IMPORTANCE = 2.5  # borders are 1. Only the dashes show how far the car is on a straight.
+PLACE_FALSE_DASH_COST = 0.5
+PLACE_ERROR_NEAR = 0.4      # expected error of a point close to the car,
+PLACE_ERROR_FAR = 0.002     # which grows by this with the square of the distance
+PLACE_ERRORS_MAX = 4.0      # a point with more than so many expected errors is just wrong
+PLACE_SHARPNESS = 8.0       # how fast a guess loses weight with its cost
+PLACE_USEFUL_SHARE = 0.6    # guesses are chosen again if fewer of them carry the weight
+PLACE_BESIDE_FREE = 4.0     # a car this close to the dashed line costs nothing
+PLACE_BESIDE_COST = 0.03    # for each cm more, squared
+PLACE_TURNED_FREE = 0.8     # the same for the angle to the driving direction
+PLACE_TURNED_COST = 3.0
+PLACE_PIXELS_PER_CM = 4     # of the pictures of the board
+PLACE_MARGIN = 25.0         # around the board in these pictures
 
 # --- Benchmark ----------------------------------------------------------------
 RACE_SECONDS = 60.0

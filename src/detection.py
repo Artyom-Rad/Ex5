@@ -74,8 +74,11 @@ class Detection:
     room: Optional[np.ndarray] = None
     # Points of border pieces that looked like dashes. The local map finds them.
     border_pieces: np.ndarray = field(default_factory=lambda: np.empty((0, 2)))
-    # Traffic lights, crosswalks and people. Only the mode `ar` looks for them.
+    # Traffic lights, crosswalks and people. Only drives with virtual objects look for them.
     objects: tuple = ()
+    # False if nobody knows where the car is on the board. Objects may be missing in the picture
+    # then, or stand at a wrong place, so the car must not drive on.
+    is_place_known: bool = True
     # Finds the lane and border_ahead without the dashes. Called only if it is needed.
     walk_between_borders: Callable = lambda: ([], None)
 
