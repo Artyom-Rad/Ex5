@@ -7,7 +7,8 @@ FOLLOW        the dashed line is visible.
 FINISH_TURN   the line was lost in a turn: drive on by the remembered lines.
 ALIGN         only border lines are visible: drive between them.
 STOPPED       nothing to follow: stop.
-WAIT          a traffic light or people are ahead: stop, and drive on after that.
+WAIT          a traffic light or people are ahead, or virtual objects cannot be drawn at their
+              place: stop, and drive on after that.
 
 A frame is old when it arrives, and a command needs time to reach the car. So the
 plan starts where the car will be when the command takes effect.
@@ -82,7 +83,8 @@ class Controller:
         seen_from = self._motion.state_at(captured_at)
         drive_from = self._motion.advance_to(now + config.COMMAND_DELAY)
         must_wait = self._must_wait(detection, seen_from, drive_from, captured_at)
-        if (must_wait and self.state is DrivingState.WAIT
+        # A car with an unknown place may be moved by hand meanwhile, so it must not keep old lines.
+        if (must_wait and detection.is_place_known and self.state is DrivingState.WAIT
                 and drive_from.speed < config.STANDING_SPEED):
             # Nothing moves, so the car learns nothing new about the lane. Without this break it
             # would forget the lines beside it, because every wait is longer than its memory.
@@ -129,8 +131,10 @@ class Controller:
 
     def _must_wait(self, detection: Detection, seen_from: CarState, drive_from: CarState,
                    captured_at: float) -> bool:
-        """True if an object in front of the car asks it to stop."""
+        """True if an object in front of the car asks it to stop, or could not be seen."""
         self.traffic.note(detection.objects, seen_from, captured_at)
+        if not detection.is_place_known:
+            return True
         if not self.traffic.knows_objects:
             return False
         return self.traffic.must_stop(self._map.known_line_from(drive_from), seen_from,
@@ -142,7 +146,8 @@ class Controller:
         measured = self._camera_motion.add(detection.room, detection.motion_points,
                                            captured_at, speed)
         # In a long wait the small errors of the measurements would add up to several cm.
-        is_standing = self.state is DrivingState.WAIT and speed < config.STANDING_SPEED
+        is_standing = (self.state is DrivingState.WAIT and detection.is_place_known
+                       and speed < config.STANDING_SPEED)
         if measured is not None and not is_standing:
             self._motion.correct(measured)
 
