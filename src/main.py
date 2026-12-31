@@ -16,21 +16,24 @@ import numpy as np
 
 import config
 import reports
-from ar_drive import ArDrive, ArSimulator
+from ar_drive import ArDrive, ArSimulator, LocatedCar
 from benchmark import FixedStepRun, SimulatedClock, drive_in_fixed_steps, run_benchmark
 from car_link import CarLink, DryRunLink, UdpLink
+from commands import Command
 from controller import Controller
 from detection import LineDetector
 from latency_test import INSTRUCTIONS, Screen, describe, measure_latency
+from localizer import Localizer
 from manual import drive_manually
 from overlay import Overlay
 from pipeline import Pipeline
 from recorder import VideoRecorder
 from shutdown import stop_request
 from simulator import Simulator, draw_car_on_board
-from sources import CarCamera, RecordedVideo
+from sources import CarCamera, RecordedVideo, WaitingVideo
 from steering_test import find_steering_ends
 from track import Track, available_tracks, load_track
+from virtual_world import VirtualWorld
 from video_files import (VideoResult, change_frame_rate, check_shape, frame_rate_of, open_video,
                          open_video_writer, read_frames, video_size)
 
@@ -68,6 +71,10 @@ def parse_arguments() -> argparse.Namespace:
     drive_mode.add_argument("--seconds", type=duration_value, default=config.RACE_SECONDS)
     add_speed_options(drive_mode, config.SPEED_LIMIT)
     drive_mode.add_argument("--no-window", action="store_true")
+    drive_mode.add_argument("--ar", action="store_true",
+                            help="place virtual objects on a map of the board, see --board")
+    drive_mode.add_argument("--board", choices=available_tracks(),
+                            help="the board on which the car stands, only for --ar")
     drive_mode.set_defaults(run=drive_car)
 
     manual_mode = modes.add_parser(
@@ -237,53 +244,97 @@ def simulate_in_fixed_steps(arguments: argparse.Namespace, track: Track) -> None
 
 def drive_with_objects(arguments: argparse.Namespace) -> None:
     """Drive the simulated car among virtual objects that the user places on a map."""
+    warm_up()
+    simulator = ArSimulator(load_track(arguments.board))
+    run_with_objects(arguments, f"ar_{arguments.board}", simulator, simulator, config.FRAME_RATE,
+                     Controller(), lambda: simulator_lines(simulator))
+
+
+def drive_car_with_objects(arguments: argparse.Namespace) -> None:
+    """The same with the real car. The localizer finds out where it is on the board."""
+    if arguments.board is None:
+        raise ValueError("--ar needs the board on which the car stands, such as --board white")
+    if arguments.no_window:
+        raise ValueError("--ar needs its window, so it does not work with --no-window")
+    warm_up()
+    # Made before the camera is opened, so that no pictures wait meanwhile. In a dry run with the
+    # camera somebody pushes the car by hand, so the commands say nothing about its motion.
+    localizer = Localizer(load_track(arguments.board),
+                          hears_commands=bool(arguments.send or arguments.video))
+    source, link = open_source_and_link(arguments)
+    try:
+        check_shape(source.size)
+        memory = config.RECORDED_VIDEO_MEMORY if arguments.video else config.MAP_MEMORY
+        controller = Controller(arguments.turn_speed, arguments.straight_speed, memory)
+        # The car in a recording drove at the usual speed, whatever is commanded now.
+        drive = Command(config.STEERING_CENTER, config.STRAIGHT_SPEED) if arguments.video else None
+        car = LocatedCar(localizer, link, follows_commands=arguments.send, recorded_command=drive)
+        if arguments.video:
+            source.is_waiting = lambda: car.needs_start
+        run_with_objects(arguments, f"car_ar_{arguments.board}", source, car, source.frame_rate,
+                         controller,
+                         lambda: [f"Packets sent to the car: {'yes' if arguments.send else 'no'}"])
+    finally:
+        link.close()
+        source.close()
+
+
+def run_with_objects(arguments: argparse.Namespace, run_name: str, source, car, frame_rate: float,
+                     controller: Controller, result_lines) -> None:
+    """Drive until the window is closed, the source ends or the time is over. Then save."""
     # Imported here for the same reason as the replay window.
     from ar_window import show_ar_window
-    warm_up()
-    track = load_track(arguments.board)
-    run_folder = create_run_folder(f"ar_{track.name}")
-    save_metadata(run_folder, arguments, config.FRAME_RATE)
-    simulator, controller = ArSimulator(track), Controller()
+    run_folder = create_run_folder(run_name)
+    save_metadata(run_folder, arguments, frame_rate)
     detector, overlay = LineDetector(), Overlay()
-    recorder = VideoRecorder(run_folder / "original.mp4", config.FRAME_RATE)
-    ar_recorder = VideoRecorder(run_folder / "ar.mp4", config.FRAME_RATE)
-    drive = ArDrive(simulator, controller, ar_recorder.add)
-    pipeline = Pipeline(simulator, detector.detect, drive.decide, simulator, recorder.add,
+    recorder = VideoRecorder(run_folder / "original.mp4", frame_rate)
+    ar_recorder = VideoRecorder(run_folder / "ar.mp4", frame_rate)
+    drive = ArDrive(car, controller, ar_recorder.add)
+    pipeline = Pipeline(source, detector.detect, drive.decide, car, recorder.add,
                         used_detection=lambda: controller.used_detection.for_report(),
                         add_objects=drive.add_objects)
+    # The mode `ar` has no time limit. For the real car the time begins when its place is known.
+    seconds, end_time = getattr(arguments, "seconds", float("inf")), float("inf")
 
     with stop_request() as stop_requested:
         def look() -> Optional[tuple]:
             """The newest picture and a line of text, or None if the run is over."""
-            if stop_requested.is_set() or not pipeline.is_running:
+            nonlocal end_time
+            if end_time == float("inf") and car.state is not None:
+                end_time = time.perf_counter() + seconds
+            if (stop_requested.is_set() or not pipeline.is_running
+                    or time.perf_counter() > end_time):
                 return None
             text = ("Suspected fault: the light does not change"
                     if controller.traffic.suspects_fault else f"State: {controller.state.value}")
             if pipeline.newest_view is None:
                 return None, text
             frame, detection = pipeline.newest_view
-            return overlay.draw(frame.image, detection, pipeline.last_command), text
+            if not detection.is_place_known:
+                text = "The car waits, because its place on the board is not sure"
+            image = cv2.resize(frame.image, (config.FRAME_WIDTH, config.FRAME_HEIGHT))
+            return overlay.draw(image, detection, pipeline.last_command), text
 
         pipeline.start()
         try:
-            show_ar_window(track, simulator, look)
+            show_ar_window(car.world.track, car, look)
         finally:
             pipeline.stop()
             try:
-                save_objects(run_folder, ar_recorder, recorder, simulator)
+                save_objects(run_folder, ar_recorder, recorder, car.world)
             finally:
-                save_run(run_folder, recorder, pipeline, controller, simulator_lines(simulator),
-                         is_simulated=True)
+                save_run(run_folder, recorder, pipeline, controller, result_lines(),
+                         is_simulated=isinstance(source, Simulator))
     if pipeline.error is not None:
         raise pipeline.error
 
 
 def save_objects(run_folder: Path, ar_recorder: VideoRecorder, recorder: VideoRecorder,
-                 simulator: ArSimulator) -> None:
+                 world: VirtualWorld) -> None:
     """Save what happened to the virtual objects, and the pictures in which the car saw them."""
     run_start = recorder.frames[0].captured_at if recorder.frames else 0.0
     try:
-        reports.write_events(run_folder / "events.csv", simulator.world.events, run_start)
+        reports.write_events(run_folder / "events.csv", world.events, run_start)
     finally:
         ar_recorder.close()
     correct_frame_rate(run_folder / "ar.mp4", ar_recorder.frames)
@@ -291,6 +342,12 @@ def save_objects(run_folder: Path, ar_recorder: VideoRecorder, recorder: VideoRe
 
 def drive_car(arguments: argparse.Namespace) -> None:
     """Drive the real car by its camera. Without --send the packets are only printed."""
+    if arguments.ar:
+        drive_car_with_objects(arguments)
+        return
+    if arguments.board is not None:
+        # Without this check the car would drive off, and the user waits for the map.
+        raise ValueError("--board is only for a drive with virtual objects: add --ar")
     warm_up()
     source, link = open_source_and_link(arguments)
     try:
@@ -341,7 +398,9 @@ def run_latency_test(arguments: argparse.Namespace) -> None:
 
 def open_source_and_link(arguments: argparse.Namespace) -> tuple:
     """The source comes first: without a picture nothing may be sent."""
-    source = RecordedVideo(arguments.video) if arguments.video else CarCamera()
+    source = CarCamera() if not arguments.video else (
+        WaitingVideo(arguments.video) if getattr(arguments, "ar", False)
+        else RecordedVideo(arguments.video))
     link: CarLink = UdpLink() if arguments.send else DryRunLink()
     print(f"Video: {source.size[0]}x{source.size[1]}, {source.frame_rate:.1f} frames per second")
     print("Sending to the car" if arguments.send else "Dry run: nothing is sent to the car")
