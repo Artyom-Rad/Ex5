@@ -259,13 +259,17 @@ stop button, any key, or closing the window ends it.
   to place it, or use the right mouse button to put it away.
 - **Green ghost:** allowed. **Orange:** allowed, but the car may not be able to stop. An eye means that a bend
   hides the light until it is close. **Red:** refused.
+- **Yellow triangle on the ghost of a green light:** the light may change too late here, and the car passes it on
+  green. A green light changes only after the car has seen it. For that the car has to see it at least 42 cm before
+  the stop line, or 51 cm with the real car. The place is too close to the car, or behind a bend. A light that starts
+  red has no such problem.
 - **Move:** drag an object. It starts again from its first state.
 - **Change:** click an object for a small menu. A light can be broken in five ways or repaired. A crosswalk can
   stay, disappear after the car (the default), or disappear 5 seconds after the car saw it.
 - **Orange part in front of the car:** a stop line there comes too late, about 11.5 cm. For a light, its line is
   15 cm before it.
 - **Red parts:** closer than 40 cm to another light. They show only while a light is placed or dragged.
-- **Yellow triangle:** the car has passed the object, but it stays because it is broken.
+- **Yellow triangle on a placed object:** the car has passed the object, but it stays because it is broken.
 
 What the car does:
 
@@ -291,6 +295,7 @@ happened to the objects. Its distance is from the front of the car to the stop l
   computer the reaction takes longer.
 - In sharp turns the car cannot see where the lane goes. It then stops up to about 8 cm before the line or 2 cm
   behind it, and some lights are visible only when it is too late.
+
 
 ### With the real car
 

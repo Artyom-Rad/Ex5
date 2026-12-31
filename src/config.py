@@ -367,6 +367,10 @@ LIGHT_SEEN_FROM = 30.0      # a light that is hidden from here may be seen too l
 LIGHT_FACE_MIN = 0.35       # visible share of the width. A light from the side is not readable.
 GROUP_SNAP = 5.0            # a crosswalk this close to its place at a light moves there, in cm
 GREEN_AFTER_SEEN = (0.1, 0.5)  # random. In one second the car would be past the light.
+# From a picture until the car has decided by what it shows, with the three frames that it needs
+# to believe it. Measured in live runs on an old laptop, in the simulator and with a race video.
+SEEING_TIME = 0.33
+LOCATED_SEEING_TIME = 0.46  # for the real car, whose place has to be found too
 YELLOW_TIME = 1.0
 RED_TIME = 2.0
 RED_YELLOW_TIME = 1.0

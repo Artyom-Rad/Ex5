@@ -11,7 +11,7 @@ from car_model import CarState
 from object_detection import LightColor, ObjectKind
 from track import load_track
 from virtual_world import (CAR_FRONT, CAR_REAR, Fault, Lane, Leaving, Phase, Sides, Verdict,
-                           VirtualWorld, new_crosswalk, new_light)
+                           VirtualWorld, changing_distance, new_crosswalk, new_light)
 
 BOARDS = ["1", "2", "4", "5", "printed", "white"]
 STEP = 1 / 30
@@ -183,9 +183,35 @@ def test_light_that_is_never_visible_is_refused():
 
 
 def test_place_between_line_and_light_is_allowed_with_a_warning(drive):
-    assert drive.world.preview(new_light(True), 20.0 + 14.0)[1].verdict is Verdict.LATE
-    assert drive.world.preview(new_light(True), 20.0 + 16.0)[1].verdict is Verdict.ALLOWED
-    assert drive.world.place(new_light(True), 20.0 + 14.0).is_allowed
+    assert drive.world.preview(new_light(False), 20.0 + 14.0)[1].verdict is Verdict.LATE
+    assert drive.world.preview(new_light(False), 20.0 + 16.0)[1].verdict is Verdict.ALLOWED
+    assert drive.world.place(new_light(False), 20.0 + 14.0).is_allowed
+
+
+def test_green_light_close_to_the_car_gets_a_warning(drive):
+    """It changes only after the car has seen it, and the car would be past the line by then."""
+    needed = changing_distance(config.SEEING_TIME)
+    assert 35 < needed < 50
+    for line, is_rushed in ((needed - 1, True), (needed + 1, False), (-1.0, True)):
+        green = drive.world.preview(new_light(True), 20.0 + line + 15.0)[1]
+        assert green.is_allowed and green.is_rushed is is_rushed
+        assert (green.verdict is Verdict.LATE) is is_rushed
+        # A light that starts red waits for the car.
+        assert not drive.world.preview(new_light(False), 20.0 + line + 15.0)[1].is_rushed
+
+
+def test_green_light_behind_a_bend_gets_a_warning():
+    """Also far away from the car, because the car sees it only late."""
+    world = Drive(front=60.0).world
+    assert world.preview(new_light(True), 186.0)[1].is_rushed
+    assert not world.preview(new_light(True), 212.0)[1].is_rushed
+
+
+def test_stuck_green_light_needs_no_warning(drive):
+    drive.world.place(new_light(True), 100.0)
+    drive.world.set_fault(drive.light().number, Fault.STUCK_GREEN)
+    light = drive.light()
+    assert not drive.world.preview(light, 50.0, moving=light.number)[1].is_rushed
 
 
 def test_crosswalk_snaps_to_a_light_and_shares_its_line(drive):

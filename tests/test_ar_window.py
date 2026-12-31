@@ -693,3 +693,20 @@ def test_first_click_shows_where_the_real_car_stands(shared_root):
     finally:
         window.stop()
         root.destroy()
+
+
+def test_ghost_of_a_late_green_light_has_a_triangle_and_a_reason(made):
+    """The user has to know why the car may pass the light on green."""
+    window, lane = made.window, made.world.lane
+    near = (made.world.front + 30.0) % lane.length
+    for starts_green, has_warning in ((True, True), (False, False)):
+        window.choose_light(starts_green)
+        x, y = window.map.pixels(lane.at(near).middle)
+        window._on_motion(SimpleNamespace(x=x, y=y))
+        text = window._draw_map()
+        triangles = [item for item in window.canvas.find_withtag("moving")
+                     if window.canvas.type(item) == "polygon"
+                     and window.canvas.itemcget(item, "fill") == "#ffe000"]
+        assert bool(triangles) is has_warning
+        assert ("before it changes" in text) is has_warning
+        window.cancel()

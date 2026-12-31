@@ -148,6 +148,21 @@ def test_light_in_a_turn(board, distance):
     assert -2.0 <= loop.to_line(light) <= config.STANDING_DISTANCE
 
 
+@pytest.mark.integration
+@pytest.mark.parametrize("board, distance", [("white", 56), ("white", 108), ("white", 212),
+                                             ("5", 10), ("5", 192)])
+def test_green_light_without_a_warning_changes_in_time(board, distance, monkeypatch):
+    """TC-AR-023: Where the map shows no warning, the car does not pass a light that is still green"""
+    monkeypatch.setattr(config, "GREEN_AFTER_SEEN", (0.5, 0.5))  # the longest possible time
+    lap = load_track(board).lap_length
+    loop = ArLoop(board, (distance - 90.0) % lap, reuses_pictures=True)
+    check = loop.world.place(new_light(True), distance)
+    assert check.is_allowed and not check.is_rushed
+    loop.run(6, lambda loop: "color red" in loop.event_names()
+             or "passed" in loop.event_names("light 1"))
+    assert "color red" in loop.event_names()
+
+
 def test_light_that_is_seen_late_in_a_turn_is_passed():
     loop = ArLoop("5", 246 - 50.0)
     check = loop.world.place(new_light(False), 246)

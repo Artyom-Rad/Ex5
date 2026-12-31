@@ -170,7 +170,7 @@ The virtual objects are not in the SRS yet. Their requirements come from the tas
 | Requirement | Test cases |
 |---|---|
 | The car reacts only to what it sees in the picture | TC-AR-013, TC-AR-021 |
-| Rules for placing and dragging | TC-AR-001, TC-AR-002, TC-MAP-004 to 008 |
+| Rules for placing and dragging | TC-AR-001, TC-AR-002, TC-AR-023, TC-MAP-004 to 008 |
 | Colors, times, faults and disappearing of a light | TC-AR-003 to 006, TC-AR-019, TC-SEE-004 |
 | Crosswalks and people in all 14 cases | TC-AR-008, TC-AR-010, TC-AR-017, TC-MAP-003 |
 | The car stops before the line, from 15 cm on | TC-AR-009, TC-AR-014 to 016 |

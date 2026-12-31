@@ -25,7 +25,7 @@ the results are in [test-report.md](test-report.md).
 | 9. Video replay | TC-VID-001 to TC-VID-006 |
 | 10. Seeing virtual objects | TC-SEE-001 to TC-SEE-012 |
 | 11. Map window | TC-MAP-001 to TC-MAP-012 |
-| 12. Virtual world and driving | TC-AR-001 to TC-AR-022 |
+| 12. Virtual world and driving | TC-AR-001 to TC-AR-023 |
 | 13. Place of the real car | TC-LOC-001 to TC-LOC-008 |
 
 ## 1. Unit and sanity
@@ -1997,6 +1997,21 @@ the results are in [test-report.md](test-report.md).
   2. Read the files.
 - **Expected Result**: All files exist, `ar.mp4` has every processed frame, and `events.csv` has the placed light.
 - **Automation Status**: Automated, `tests/test_ar_drive.py::test_ar_mode_saves_its_files` (markers: integration)
+
+### TC-AR-023: Where the map shows no warning, the car does not pass a light that is still green
+
+- **Test ID**: TC-AR-023
+- **Title**: Where the map shows no warning, the car does not pass a light that is still green
+- **Category**: 12. Virtual world and driving
+- **Priority**: High
+- **Objective**: Check that the warning triangle covers every place where a green light changes too late.
+- **Preconditions**: Closed loop with a controlled clock. The light stays green for the longest possible time.
+- **Inputs/Parameters**: Five places without a warning on the boards `white` and `5`
+- **Step-by-Step Procedure**:
+  1. Place a light that starts green.
+  2. Drive toward it from 90 cm away.
+- **Expected Result**: The light turns red before the car has passed it.
+- **Automation Status**: Automated, `tests/test_ar_drive.py::test_green_light_without_a_warning_changes_in_time` (markers: integration)
 
 ## 13. Place of the real car
 

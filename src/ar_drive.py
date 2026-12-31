@@ -109,7 +109,8 @@ class LocatedCar:
         self._car = None  # the newest place that was sure
         self._last_command = None
         start = Lane(localizer.track).car_with_front_at(0.0)
-        self.world = VirtualWorld(localizer.track, start, clock(), random_seed)
+        self.world = VirtualWorld(localizer.track, start, clock(), random_seed,
+                                  seeing_time=config.LOCATED_SEEING_TIME)
         self._scenes = deque(maxlen=config.AR_SCENES_KEPT)
         self._history = deque(maxlen=config.AR_SCENES_KEPT)  # (time, objects) of the world
         self._lock = threading.Lock()

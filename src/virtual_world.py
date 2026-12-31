@@ -322,6 +322,7 @@ class Check:
     verdict: Verdict
     reason: str = ""
     is_hidden: bool = False  # the car sees the light only late
+    is_rushed: bool = False  # the car may pass the green light before it can stop at yellow
 
     @property
     def is_allowed(self) -> bool:
@@ -338,6 +339,18 @@ def braking_zone(vision_time: float, frame_rate: float) -> float:
     waiting = (config.VIDEO_DELAY + vision_time + config.COMMAND_DELAY
                + config.OBJECT_FRAMES_MIN / frame_rate)
     return speed * (waiting + config.SLOW_DOWN_TIME)
+
+
+def changing_distance(seeing_time: float) -> float:
+    """How far before its stop line the car has to see a green light, in cm.
+
+    The light changes only after the car has seen it, and then the car has to see the yellow lamp
+    and brake. From closer the car may pass the line while the light is still green.
+    """
+    longest_green = config.GREEN_AFTER_SEEN[1]
+    return (real_speed(config.STRAIGHT_SPEED) * (2 * seeing_time + longest_green
+                                                 + config.COMMAND_DELAY + config.SLOW_DOWN_TIME)
+            + config.TRAFFIC_STOP_ERROR)
 
 
 def is_light_visible(car: CarState, foot: np.ndarray, heading: float,
@@ -377,7 +390,8 @@ class VirtualWorld:
     """All virtual objects. The window and the threads of the drive share it."""
 
     def __init__(self, track: Track, car: CarState, now: float = 0.0,
-                 random_seed: int = config.AR_SEED, camera_model: CameraModel = CameraModel()):
+                 random_seed: int = config.AR_SEED, camera_model: CameraModel = CameraModel(),
+                 seeing_time: float = config.SEEING_TIME):
         self.track = track
         self.lane = Lane(track)
         self.events = []
@@ -385,6 +399,7 @@ class VirtualWorld:
         self._numbers = itertools.count(1)
         self._random = np.random.default_rng(random_seed)
         self._camera_model = camera_model
+        self._changing_distance = changing_distance(seeing_time)
         self._time = now
         self._front = self.lane.distance_of(car.to_board([(CAR_FRONT, 0.0)])[0])
         self._rear = self.lane.distance_of(car.to_board([(CAR_REAR, 0.0)])[0])
@@ -583,8 +598,12 @@ class VirtualWorld:
         if not self._sees_light(placed, placed.to_line):
             return Check(Verdict.REFUSED, "the car could not see it from the stop line")
         is_hidden = not self._sees_light(placed, config.LIGHT_SEEN_FROM)
-        return Check(Verdict.LATE if is_late or is_hidden else Verdict.ALLOWED,
-                     is_hidden=is_hidden)
+        is_rushed = placed.starts_green and not placed.is_stuck and (
+            -placed.to_line <= to_line < self._changing_distance
+            or not self._sees_light(placed, placed.to_line + self._changing_distance))
+        return Check(Verdict.LATE if is_late or is_hidden or is_rushed else Verdict.ALLOWED,
+                     "the car may pass it before it changes" if is_rushed else "",
+                     is_hidden, is_rushed)
 
     def _to_line(self, thing: VirtualObject) -> float:
         """How far the front of the car is before the stop line of an object."""

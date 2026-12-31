@@ -125,7 +125,7 @@ class BoardMap:
             self.dot(foot + offset * across, 4, fill=lamp, outline="black")
 
     def warning(self, thing) -> None:
-        """A triangle beside an object that needs help."""
+        """A triangle on an object that needs help, or on a ghost that may not work there."""
         x, y = self.pixels(thing.place.middle)
         self.canvas.create_polygon(x, y - 11, x + 11, y + 8, x - 11, y + 8, fill="#ffe000",
                                    outline="black", width=2, tags="moving")
@@ -466,10 +466,14 @@ class ArWindow:
             if check.is_hidden and check.is_allowed:
                 x, y = self.map.pixels(ghost.place.middle)
                 icons.eye_shape(self.canvas, x, y - 26, tags="moving")
+            if check.is_rushed:
+                self.map.warning(ghost)
             reason = check.reason
+            if reason:
+                reason = f"{'Careful' if check.is_allowed else 'Refused'}: {reason}"
         if self.selected is not None and self._world.find(self.selected) is None:
             self._close_menu()
-        return f"Refused: {reason}" if reason else ""
+        return reason
 
 
 def show_ar_window(track: Track, car, look: Callable[[], tuple]) -> None:
