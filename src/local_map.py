@@ -212,6 +212,14 @@ class LocalMap:
         """All remembered border points, as (forward, right) from the car."""
         return _seen_from(car, [*self._borders, *self._pieces])
 
+    def known_line_from(self, car: CarState) -> Optional[np.ndarray]:
+        """The remembered line from beside the car to its last point, or None without one."""
+        line = _evenly_spaced(self._line)
+        if len(line) < config.MAP_LINE_POINTS_MIN:
+            return None
+        from_car = car.to_car(line)
+        return from_car[max(0, int(np.argmin(np.linalg.norm(from_car, axis=1))) - 2):]
+
     def line_from(self, car: CarState,
                   borders: Optional[np.ndarray] = None) -> Optional[np.ndarray]:
         """The line ahead of the car with a point for each cm, or None if it is unknown.

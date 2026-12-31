@@ -41,10 +41,11 @@ class Pipeline:
     car.send(command) passes the command to the car, and car.stop() ends the drive.
     record(frame) gets every frame, also those that vision skips.
     used_detection() returns the detection after decide has removed false lines from it.
+    add_objects(frame, detection) adds virtual objects to both. Only the mode `ar` uses it.
     """
 
     def __init__(self, source, detect, decide, car, record,
-                 freshness=config.FRESHNESS_WINDOW, used_detection=None):
+                 freshness=config.FRESHNESS_WINDOW, used_detection=None, add_objects=None):
         self.results = []  # one VisionResult for each processed frame
         self.captured_count = 0
         self.newest_view = None  # the newest processed frame and its detection
@@ -58,6 +59,7 @@ class Pipeline:
         self._record = record
         self._freshness = freshness
         self._used_detection = used_detection
+        self._add_objects = add_objects
         self._frame_slot = LatestSlot()
         self._result_slot = LatestSlot()
         self._stop_event = threading.Event()
@@ -111,11 +113,15 @@ class Pipeline:
             frame = self._frame_slot.take(config.WAIT_TIMEOUT)
             if frame is not None:
                 detection = self._detect(frame.image)
+                if self._add_objects is not None:
+                    frame, detection = self._add_objects(frame, detection)
                 result = VisionResult(frame.number, frame.captured_at, frame.received_at,
                                       time.perf_counter(), detection)
+                if self._add_objects is not None:
+                    result.detection = detection.for_report()  # this mode has no time limit
                 self.newest_view = (frame, detection)
                 self.results.append(result)
-                self._result_slot.put(result)
+                self._result_slot.put((result, detection))
 
     def _control(self) -> None:
         """Send every new decision at once, and repeat it at a fixed rate."""
@@ -124,11 +130,12 @@ class Pipeline:
         next_repeat = time.perf_counter()
         try:
             while self.is_running:
-                result = self._result_slot.take(max(0.0, next_repeat - time.perf_counter()))
+                item = self._result_slot.take(max(0.0, next_repeat - time.perf_counter()))
+                result, detection = item or (None, None)
                 if result is not None and self._is_fresh(result):
                     newest = result
                     # The command leaves only when the decision is ready.
-                    decided = self._decide(result.detection, result.captured_at,
+                    decided = self._decide(detection, result.captured_at,
                                            time.perf_counter() + config.DECISION_TIME)
                     if self._used_detection is not None:
                         result.detection = self._used_detection()

@@ -1,12 +1,13 @@
 """Decides steering and speed from what the camera sees.
 
-The planner finds the steering. The controller is in one of four states, which
+The planner finds the steering. The controller is in one of five states, which
 decide if the car may drive and how fast:
 
 FOLLOW        the dashed line is visible.
 FINISH_TURN   the line was lost in a turn: drive on by the remembered lines.
 ALIGN         only border lines are visible: drive between them.
 STOPPED       nothing to follow: stop.
+WAIT          a traffic light or people are ahead: stop, and drive on after that.
 
 A frame is old when it arrives, and a command needs time to reach the car. So the
 plan starts where the car will be when the command takes effect.
@@ -27,6 +28,7 @@ from detection import Detection
 from laps import LapTracker
 from local_map import LocalMap
 from planner import Planner
+from traffic_rules import TrafficRules
 
 
 class DrivingState(Enum):
@@ -34,6 +36,7 @@ class DrivingState(Enum):
     FINISH_TURN = "finish turn"
     ALIGN = "align"
     STOPPED = "stopped"
+    WAIT = "wait"
 
 
 class Controller:
@@ -42,6 +45,9 @@ class Controller:
                  map_memory: float = config.MAP_MEMORY):
         self.state = DrivingState.STOPPED
         self.lap_tracker = LapTracker()
+        self.traffic = TrafficRules()
+        self._lane_state = DrivingState.STOPPED  # the state without objects, so never WAIT
+        self._waited = 0.0  # seconds that the car has stood in front of objects
         self._turn_speed = turn_speed
         self._straight_speed = straight_speed
         self._motion = MotionEstimate()
@@ -68,11 +74,26 @@ class Controller:
                 and captured_at - self._last_captured_at > config.BLIND_TURN_TIME):
             # Nobody knows where the car is after a long gap.
             self._outside_since, self._outside_frames, self._lane_frames = None, 0, 0
+        frame_time = 0.0 if self._last_time is None else captured_at - self._last_captured_at
         self._last_time, self._last_captured_at = now, captured_at
         self._motion.advance_to(now)
         self._correct_motion(detection, captured_at)
         self.lap_tracker.update(now, self._motion.state_at(now))
         seen_from = self._motion.state_at(captured_at)
+        drive_from = self._motion.advance_to(now + config.COMMAND_DELAY)
+        must_wait = self._must_wait(detection, seen_from, drive_from, captured_at)
+        if (must_wait and self.state is DrivingState.WAIT
+                and drive_from.speed < config.STANDING_SPEED):
+            # Nothing moves, so the car learns nothing new about the lane. Without this break it
+            # would forget the lines beside it, because every wait is longer than its memory.
+            self._waited += frame_time
+            self.used_detection = detection
+            command = Command(self._steering, config.SPEED_STOP)
+            self._motion.add_command(now, command)
+            return command
+        # All that follows counts only the time in which the car could move.
+        captured_at -= self._waited
+
         self._map.forget_old(captured_at)
         self._note_lane(detection, seen_from, captured_at)
         if self._lane_frames < config.SURE_FRAMES:
@@ -80,23 +101,25 @@ class Controller:
         else:
             self._map.learn_dash_length(detection, seen_from)
         self.used_detection = detection
-        drive_from = self._motion.advance_to(now + config.COMMAND_DELAY)
 
         if (detection.sees_dashed_line or detection.sees_borders
                 or len(detection.border_pieces)):
             self._any_line_seen_at = captured_at
         is_turning = abs(self._turned_degrees(now, drive_from)) > config.TURNING_DEGREES
-        self.state = self._next_state(detection, captured_at, is_turning)
-        if self.state is DrivingState.FOLLOW:
+        self._lane_state = self._next_state(detection, captured_at, is_turning)
+        if self._lane_state is DrivingState.FOLLOW:
             self._is_line_in_turn = is_turning or _bend(detection) > config.TURN_ANGLE
             self._line_seen_at = captured_at
         if not self._has_given_up:
             is_in_lane = self._outside_since is None
             self._map.add(detection, seen_from, captured_at,
-                          uses_lane=self.state is DrivingState.ALIGN and is_in_lane)
+                          uses_lane=self._lane_state is DrivingState.ALIGN and is_in_lane)
+        # A car that does not know its way is stopped in any case.
+        may_wait = must_wait and self._lane_state is not DrivingState.STOPPED
+        self.state = DrivingState.WAIT if may_wait else self._lane_state
         speed = self._choose_speed(detection)
         # A stopping car keeps its steering, so that it does not roll out of a turn.
-        if self.state is not DrivingState.STOPPED:
+        if self.state not in (DrivingState.STOPPED, DrivingState.WAIT):
             self._steering = self._planner.plan(self._map, drive_from, speed,
                                                 self._motion.speed_factor,
                                                 self._side_to_finish(now, drive_from))
@@ -104,11 +127,23 @@ class Controller:
         self._motion.add_command(now, command)
         return command
 
+    def _must_wait(self, detection: Detection, seen_from: CarState, drive_from: CarState,
+                   captured_at: float) -> bool:
+        """True if an object in front of the car asks it to stop."""
+        self.traffic.note(detection.objects, seen_from, captured_at)
+        if not self.traffic.knows_objects:
+            return False
+        return self.traffic.must_stop(self._map.known_line_from(drive_from), seen_from,
+                                      drive_from, captured_at)
+
     def _correct_motion(self, detection: Detection, captured_at: float) -> None:
         """Replace the estimated movement up to this frame by what the camera saw."""
+        speed = self._motion.state_at(captured_at).speed
         measured = self._camera_motion.add(detection.room, detection.motion_points,
-                                           captured_at, self._motion.state_at(captured_at).speed)
-        if measured is not None:
+                                           captured_at, speed)
+        # In a long wait the small errors of the measurements would add up to several cm.
+        is_standing = self.state is DrivingState.WAIT and speed < config.STANDING_SPEED
+        if measured is not None and not is_standing:
             self._motion.correct(measured)
 
     def _note_lane(self, detection: Detection, seen_from: CarState, captured_at: float) -> None:
@@ -147,7 +182,7 @@ class Controller:
             self.lap_tracker.note_memory_use()
             is_straight = False
         self._straight_frames = self._straight_frames + 1 if is_straight else 0
-        if self.state is DrivingState.STOPPED:
+        if self.state in (DrivingState.STOPPED, DrivingState.WAIT):
             return config.SPEED_STOP
         if self._straight_frames >= config.STRAIGHT_FRAMES_MIN:
             return self._straight_speed
@@ -166,7 +201,7 @@ class Controller:
     def _side_to_finish(self, now: float, drive_from: CarState) -> float:
         """The side of a turn that is finished without the line: -1, 1, or 0 for none."""
         turned = self._turned_degrees(now, drive_from)
-        if self.state is DrivingState.FINISH_TURN and abs(turned) > config.TURNING_DEGREES:
+        if self._lane_state is DrivingState.FINISH_TURN and abs(turned) > config.TURNING_DEGREES:
             return math.copysign(1.0, turned)
         return 0.0
 
@@ -181,7 +216,7 @@ class Controller:
             return DrivingState.FOLLOW
         if captured_at - self._any_line_seen_at > config.BLIND_TURN_TIME:
             return DrivingState.STOPPED
-        was_on_line = self.state in (DrivingState.FOLLOW, DrivingState.FINISH_TURN)
+        was_on_line = self._lane_state in (DrivingState.FOLLOW, DrivingState.FINISH_TURN)
         # The car can also turn by the borders alone, before it ever saw the dashed line.
         if (was_on_line and self._is_line_in_turn
                 and captured_at - self._line_seen_at <= config.FINISH_TURN_TIME):
@@ -190,7 +225,7 @@ class Controller:
             return DrivingState.ALIGN
         if detection.sees_dashed_line:
             return DrivingState.FOLLOW  # the line is far away, but there is nothing else
-        if is_turning and self.state is not DrivingState.STOPPED:
+        if is_turning and self._lane_state is not DrivingState.STOPPED:
             return DrivingState.FINISH_TURN
         return DrivingState.STOPPED
 

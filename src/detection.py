@@ -74,6 +74,8 @@ class Detection:
     room: Optional[np.ndarray] = None
     # Points of border pieces that looked like dashes. The local map finds them.
     border_pieces: np.ndarray = field(default_factory=lambda: np.empty((0, 2)))
+    # Traffic lights, crosswalks and people. Only the mode `ar` looks for them.
+    objects: tuple = ()
     # Finds the lane and border_ahead without the dashes. Called only if it is needed.
     walk_between_borders: Callable = lambda: ([], None)
 
@@ -100,6 +102,13 @@ class Detection:
     def sees_borders(self) -> bool:
         return bool(self.lane) or self.border_ahead is not None
 
+    def for_report(self) -> "Detection":
+        """Only what the reports need. The points and pictures would fill the memory of a run
+        without a time limit.
+        """
+        nothing = np.empty((0, 2))
+        return replace(self, border_points=nothing, motion_points=nothing, room=None,
+                       border_pieces=nothing, objects=(), walk_between_borders=lambda: ([], None))
 
     def with_dashes(self, dashes: list) -> "Detection":
         """The same picture, if only these dashes belong to our lane."""
