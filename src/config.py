@@ -330,6 +330,105 @@ FLASH_CONTRAST_MIN = 25.0   # gray levels. A smaller change is not the screen.
 # too small and COMMAND_DELAY too large by the same time, so their sum stays correct.
 SCREEN_DELAY = 0.03
 
+# --- Virtual objects ------------------------------------------------------------
+# Mode `ar` draws traffic lights, crosswalks and pedestrians into the camera picture. The car
+# knows their sizes and colors, as a driver does, but never their places. In cm.
+LIGHT_BESIDE_BORDER = 2.0   # from the border line to the pole
+LIGHT_HEIGHT = 11.5
+LIGHT_HEAD_HEIGHT = 5.5     # the upper part, with the three lamps
+LIGHT_HEAD_WIDTH = 4.0
+LIGHT_POLE_WIDTH = 0.8      # still more than 3 pixels from 60 cm away
+LAMP_HEIGHTS = (10.4, 8.75, 7.1)  # middles of the red, the yellow and the green lamp
+LAMP_RADIUS = 0.7
+PERSON_HEIGHT = 5.5         # lower than the lamps, so that people rarely hide them
+PERSON_WIDTH = 1.4
+PERSON_BESIDE_BORDER = 1.2  # where people wait
+PERSON_SPEED = 6.0          # cm per second, so that a lane takes about 2.5 seconds
+CROSSWALK_DEPTH = 6.0       # along the lane
+STRIPE_WIDTH = 1.2          # also the gap between two stripes
+STRIPE_INSET = 1.0          # from the border line to the first stripe
+STOP_LINE_WIDTH = 0.6
+LIGHT_STOP_DISTANCE = 15.0  # from the stop line to the light. Closer, its top leaves the picture.
+CROSSWALK_STOP_DISTANCE = 5.0  # from the stop line to the crosswalk, so both sides are visible
+
+# Colors in BGR. In the pictures of the three races these three strong colors almost never
+# appear, and they are far from white and pink.
+LIGHT_HEAD_COLOR = (230, 30, 10)      # blue
+PERSON_COLOR = (225, 10, 190)         # magenta
+STRIPE_COLOR = (170, 190, 0)          # turquoise
+LIGHT_BACK_COLOR = (95, 95, 95)       # gray, it says nothing to the opposite lane
+STOP_LINE_COLOR = (0, 70, 230)        # orange red, only for the person who watches
+LAMP_COLORS = ((0, 0, 255), (0, 255, 255), (0, 255, 0))  # red, yellow and green
+LAMP_OFF_COLOR = (35, 35, 35)
+
+# Rules of the virtual world. Times are in seconds.
+LIGHT_GAP_MIN = 40.0        # along the track between two lights, in cm
+LIGHT_SEEN_FROM = 30.0      # a light that is hidden from here may be seen too late, in cm
+LIGHT_FACE_MIN = 0.35       # visible share of the width. A light from the side is not readable.
+GROUP_SNAP = 5.0            # a crosswalk this close to its place at a light moves there, in cm
+GREEN_AFTER_SEEN = (0.1, 0.5)  # random. In one second the car would be past the light.
+YELLOW_TIME = 1.0
+RED_TIME = 2.0
+RED_YELLOW_TIME = 1.0
+STANDING_SPEED = 1.0        # a slower car stands, in cm per second,
+STANDING_TIME = 0.3         # if it does so for this time
+STANDING_DISTANCE = 10.0    # a red light waits for a car this close to its stop line, in cm
+DISAPPEAR_AFTER = 5.0       # for the option to disappear some time after the car saw it
+LANE_SAMPLE_STEP = 0.5      # the borders are measured at every such place, in cm
+LANE_DIRECTION_LENGTH = 6.0  # the direction of the hand-drawn lane is a mean over these cm
+AR_SEED = 1
+AR_SCENES_KEPT = 60         # 2 seconds of pictures, more than any delay
+
+# --- Seeing virtual objects -------------------------------------------------------
+# (lowest, highest) hue, saturation and brightness, as OpenCV counts them. Hue ends at 180.
+LIGHT_HEAD_RANGE = ((112, 180, 120), (128, 255, 255))
+PERSON_RANGE = ((140, 180, 120), (156, 255, 255))
+STRIPE_RANGE = ((82, 180, 100), (98, 255, 255))
+LAMP_BRIGHTNESS_MIN = 150   # of a lamp that is on, and also its saturation
+LAMP_HUE_ERROR = 12         # the hues of red, yellow and green are 30 apart
+LIGHT_DISTANCE_MAX = 70.0   # farther poles are too thin, in cm from the lens
+PERSON_DISTANCE_MAX = 50.0  # a little farther than crosswalks. People walk when they are seen, and
+                            # would have crossed long before the car arrives.
+OBJECT_HEIGHT_ERROR = 0.2   # allowed difference from the height that belongs to the distance
+OBJECT_PIXELS_ERROR = 3.0   # and this many pixels more
+OBJECT_PIXELS_MIN = 12      # smaller spots are noise
+STRIPE_VIEW_FAR = 45.0      # crosswalks are searched up to here, in cm
+STRIPE_CELLS_PER_CM = 3     # fine enough to join two stripes, but not two crosswalks
+CROSSWALK_NEAREST = 9.0     # closer to the rear axle its near end may be below the picture, in cm
+STRIPE_AREA_MIN = 8.0       # square cm of color, less is no crosswalk
+LIGHT_TURN_MAX = 72         # a light turned farther away than this is not readable, in degrees
+LIGHT_TURN_STEP = 4         # between the directions that are compared
+OBJECT_FRAMES_MIN = 3       # an object counts after so many frames in a row,
+OBJECT_FRAMES_LOST = 5      # and is gone after so many frames in a row without it
+OBJECT_MOVE_MAX = 6.0       # between two frames an object cannot move farther, in cm
+OBJECT_PICTURE_MARGIN = 6   # closer to the edge of the picture it may be cut, in pixels
+
+# --- Traffic rules ------------------------------------------------------------------
+TRAFFIC_STOP_RESERVE = 3.5  # the car stops about this far before the line, in cm. One frame is
+                            # 1.1, and the rest is for the error of the distance.
+TRAFFIC_GO_CLOSER = 6.0     # a car that stands farther before the line goes on, in cm. Behind a
+                            # bend it can find out only then that it has stopped too early.
+TRAFFIC_NEAR_LINE = 4.0     # the middle of our lane is this close to the known line, in cm
+TRAFFIC_STOP_ERROR = 0.5    # with less room than this the car does not try to stop any more
+TRAFFIC_ROAD_HALF = 5.0     # closer to the line than this is on the road in any case
+TRAFFIC_PAIR_WIDTHS = (8.0, 28.0)  # between the two lights of a pair, in cm
+TRAFFIC_PAIR_ERROR = 0.4    # one may seem to stand so much ahead of the other, for each cm aside
+TRAFFIC_BEND_MAX = 80.0     # a light that needs a sharper bend belongs to another lane, in degrees
+TRAFFIC_TURN_MIN = 25.0     # a light that is turned more than this against the known line stands
+                            # behind a bend that the car does not see yet, in degrees
+TRAFFIC_HEADING_GAIN = 0.3  # how much a new frame changes the measured direction of a light
+TRAFFIC_WAITING_REACH = 4.5  # whoever waits for a crosswalk is this close to its stripes, in cm
+TRAFFIC_LINE_SMOOTHING = 7  # points, because dashes are drawn at odd angles
+SUSPECTED_FAULT_TIME = 10.0  # in front of a light that does not change
+PERSON_UNSEEN_TIME = 5.0    # longer than anyone needs to cross. Only for people beside a car that
+                            # stopped so late that they are outside its picture.
+VISION_TIME = 0.02          # for one frame, used to show where the car can no longer stop
+
+# --- Window of the virtual objects ----------------------------------------------------
+AR_MAP_SIZE = (640, 420)    # the board is made as large as fits, in pixels
+AR_MAP_MARGIN = 4.0         # around the board, because a light can stand beside it, in cm
+AR_REFRESH_MS = 60          # a faster window would take computing time from the driving
+
 # --- Benchmark ----------------------------------------------------------------
 RACE_SECONDS = 60.0
 VIDEOS_FOLDER = Path(__file__).resolve().parent.parent / "videos"

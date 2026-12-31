@@ -18,6 +18,11 @@ from commands import (STOP, Command, degrees_from_steering, largest_wheel_degree
                       speed_kept_in_turn, tightest_radius)
 
 
+# The two ends of the car, forward from the middle of the rear axle, in cm.
+CAR_FRONT = (config.WHEELBASE + config.CAR_LENGTH) / 2
+CAR_REAR = (config.WHEELBASE - config.CAR_LENGTH) / 2
+
+
 @dataclass(frozen=True)
 class CarState:
     """Position of the middle of the rear axle, heading in radians and speed."""

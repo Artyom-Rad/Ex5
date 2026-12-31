@@ -91,3 +91,36 @@ def test_level_direction_straight_ahead_is_on_the_horizon():
     pixel = camera_model.pixels_of_directions(np.array([0.0]), np.array([0.0]), 640, 360)[0]
     horizon = camera_model.pixels_of_ground((1e9, 0.0), 640, 360)[0]
     assert pixel == pytest.approx(horizon, abs=1e-3)
+
+
+@pytest.mark.parametrize("camera_model", [CameraModel(), CameraModel(pitch=8.0)])
+def test_ground_of_a_pixel_is_the_inverse_of_the_pixel_of_the_ground(camera_model):
+    points = np.array([(9.0, 0.0), (10.0, -5.0), (25.0, 8.0), (60.0, -20.0)])
+    pixels = camera_model.pixels_of_ground(points, 640, 360)
+    for point, (column, row) in zip(points, pixels):
+        seen = camera_model.ground_of_pixel(column, row, 640, 360)
+        assert seen == pytest.approx(point, abs=1e-6)
+
+
+def test_a_pixel_above_the_horizon_shows_no_ground():
+    camera_model = CameraModel()
+    assert camera_model.ground_of_pixel(320, 0, 640, 360) is None
+    assert camera_model.ground_of_pixel(320, 150, 640, 360) is None
+    assert camera_model.ground_of_pixel(320, 300, 640, 360) is not None
+
+
+def test_points_on_the_ground_are_the_same_as_ground_points():
+    camera_model = CameraModel()
+    points = np.array([(9.0, 0.0), (15.0, -6.0), (40.0, 12.0)])
+    with_height = np.column_stack([points, np.zeros(len(points))])
+    assert camera_model.pixels_of_points(with_height, 640, 360) == pytest.approx(
+        camera_model.pixels_of_ground(points, 640, 360))
+
+
+def test_higher_points_are_higher_in_the_picture():
+    camera_model = CameraModel()
+    pixels = camera_model.pixels_of_points(
+        [(30.0, 4.0, up) for up in (0.0, 2.0, config.CAMERA_HEIGHT, 7.0, 11.5)], 640, 360)
+    assert (np.diff(pixels[:, 1]) < 0).all()
+    assert pixels[2, 1] == pytest.approx(
+        camera_model.pixels_of_ground((1e9, 4.0), 640, 360)[0, 1], abs=1.0)

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Optional
 
 import numpy as np
 
@@ -67,6 +68,9 @@ class CameraModel:
     def _rays_of_pixels(self, image_width: int, image_height: int) -> tuple:
         """The direction (forward, right, down) of each pixel, along the ground."""
         columns, rows = np.meshgrid(np.arange(image_width), np.arange(image_height))
+        return self._rays(columns, rows, image_width, image_height)
+
+    def _rays(self, columns, rows, image_width: int, image_height: int) -> tuple:
         from_center_x = columns - (image_width - 1) / 2
         from_center_y = rows - (image_height - 1) / 2
         radius = np.maximum(np.hypot(from_center_x, from_center_y), SMALLEST_RADIUS)
@@ -80,6 +84,15 @@ class CameraModel:
         forward = ray_ahead * math.cos(pitch) + ray_down * math.sin(pitch)
         down = ray_down * math.cos(pitch) - ray_ahead * math.sin(pitch)
         return forward, ray_right, down
+
+    def ground_of_pixel(self, column: float, row: float, image_width: int,
+                        image_height: int) -> Optional[np.ndarray]:
+        """The ground point (forward, right) that one pixel shows, or None above the horizon."""
+        forward, right, down = self._rays(column, row, image_width, image_height)
+        if down <= self.height / config.VIEW_DISTANCE:
+            return None
+        return np.array([self.forward + forward * self.height / down,
+                         right * self.height / down])
 
     def pixels_of_directions(self, sideways, up, image_width: int,
                              image_height: int) -> np.ndarray:
@@ -97,10 +110,20 @@ class CameraModel:
     def pixels_of_ground(self, points, image_width: int, image_height: int) -> np.ndarray:
         """Pixels (column, row) that show ground points in front of the lens."""
         forward, right = np.asarray(points, dtype=float).reshape(-1, 2).T
+        return self._pixels_at(forward, right, self.height, image_width, image_height)
+
+    def pixels_of_points(self, points, image_width: int, image_height: int) -> np.ndarray:
+        """Pixels that show points (forward, right, up) in cm, up is measured from the ground."""
+        forward, right, up = np.asarray(points, dtype=float).reshape(-1, 3).T
+        return self._pixels_at(forward, right, self.height - up, image_width, image_height)
+
+    def _pixels_at(self, forward, right, below, image_width: int,
+                   image_height: int) -> np.ndarray:
+        """below is how far the points are below the lens."""
         forward = forward - self.forward
         pitch = math.radians(self.pitch)
-        ahead = forward * math.cos(pitch) - self.height * math.sin(pitch)
-        down = self.height * math.cos(pitch) + forward * math.sin(pitch)
+        ahead = forward * math.cos(pitch) - below * math.sin(pitch)
+        down = below * math.cos(pitch) + forward * math.sin(pitch)
         return self._pixels_of_rays(ahead, right, down, image_width, image_height)
 
     def _pixels_of_rays(self, ahead, right, down, image_width: int,
